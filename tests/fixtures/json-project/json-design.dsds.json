@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "0.23.1",
+  "name": "JSON Design System",
+  "entries": [
+    {
+      "kind": "system",
+      "id": "json-design-system",
+      "name": "JSON Design System",
+      "description": "A small design system written entirely in JSON.",
+      "metadata": { "status": { "status": "stable" }, "version": "0.1.0" }
+    },
+    {
+      "kind": "token",
+      "id": "color.action.primary",
+      "name": "Action Primary",
+      "description": "The fill color for high-emphasis interactive surfaces.",
+      "metadata": { "tags": ["color"], "status": { "status": "stable" } },
+      "tokenType": "color",
+      "source": "./tokens.dtcg.json#/color/action/primary"
+    }
+  ],
+  "refs": [{ "href": "./entries/badge.dsds.json", "rel": "file" }]
+}

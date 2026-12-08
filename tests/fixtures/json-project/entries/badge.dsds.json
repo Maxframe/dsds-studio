@@ -1,0 +1,25 @@
+{
+  "kind": "component",
+  "id": "badge",
+  "name": "Badge",
+  "description": "A small label that shows a status or a count.",
+  "metadata": { "tags": ["status"], "since": "0.1.0", "status": { "status": "stable" } },
+  "sections": [
+    {
+      "kind": "guidelines",
+      "for": "all",
+      "framing": "when-to-use",
+      "items": [
+        {
+          "level": "should",
+          "statement": "Use to show a short status or count next to related content."
+        },
+        {
+          "level": "should-not",
+          "statement": "Don't use a badge for text longer than a few characters."
+        }
+      ]
+    }
+  ],
+  "uses": [{ "to": "color.action.primary" }]
+}
