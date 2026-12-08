@@ -160,6 +160,7 @@ export function createApi(workspace: Workspace = new Workspace()): Hono {
       entries: project.entries(),
       problems: project.problems,
       validation,
+      duplicates: match ? project.duplicates(match.pack.version) : [],
     });
   });
 

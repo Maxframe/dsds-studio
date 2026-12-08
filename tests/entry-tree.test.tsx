@@ -36,6 +36,7 @@ const overview = (findings: ProjectOverview['validation'] = {}): ProjectOverview
   documents: [{ path: 'tokens.dsds.yaml', format: 'yaml' }],
   entries: ids.map(entry),
   problems: [],
+  duplicates: [],
   validation: findings,
 });
 

@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { DocumentFormat, EntrySummary, ValidationResult } from '@shared/types';
+import type { DocumentFormat, DuplicateId, EntrySummary, ValidationResult } from '@shared/types';
 import { buildPointer } from '@shared/pointer';
 import { DsdsDocument, formatFromFilename } from '../documents/document';
 import { packForSchemaVersion, type PackMatch } from '../packs';
@@ -172,6 +172,22 @@ export class Project {
       });
     }
     return out;
+  }
+
+  /**
+   * Ids declared in more than one file. The resolver keeps only one of them and the validator says
+   * nothing (DSDS-04 is per document), so this is the only place a user can learn about it.
+   */
+  duplicates(packVersion: string): DuplicateId[] {
+    const entries = this.entries();
+    return this.resolve(packVersion)
+      .problems.filter((p) => p.code === 'duplicate-entry')
+      .map((p) => ({
+        id: p.at,
+        message: p.message,
+        locations: entries.filter((e) => e.id === p.at),
+      }))
+      .filter((d) => new Set(d.locations.map((l) => l.file)).size > 1);
   }
 
   /** Upstream's resolver: addresses, reuse, backlinks (`incoming`) and project-level problems. */

@@ -25,6 +25,38 @@ const result = (over: Partial<ValidationResult>): ValidationResult => ({
   ...over,
 });
 
+describe('ValidationPanel duplicate ids', () => {
+  const place = (file: string) => ({
+    id: 'badge',
+    kind: 'component',
+    name: 'Badge',
+    file,
+    pointer: '',
+    origin: 'standalone' as const,
+  });
+
+  it('lists each place and opens the one clicked', async () => {
+    const onOpen = vi.fn();
+    render(
+      <ValidationPanel
+        result={result({})}
+        onJump={() => {}}
+        duplicates={[
+          {
+            id: 'badge',
+            message: '"badge" is defined more than once in the project',
+            locations: [place('a.dsds.yaml'), place('b.dsds.yaml')],
+          },
+        ]}
+        onOpen={onOpen}
+      />,
+    );
+    expect(screen.getByText(/defined more than once/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'b.dsds.yaml' }));
+    expect(onOpen).toHaveBeenCalledWith(place('b.dsds.yaml'));
+  });
+});
+
 describe('ValidationPanel advice', () => {
   it('lists advice under its own heading without changing the counts', () => {
     render(<ValidationPanel result={result({ advice: [finding({})] })} onJump={() => {}} />);

@@ -752,7 +752,12 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
             <div className="code-panel" />
           )}
           <div className="validation-panel">
-            <ValidationPanel result={validation} onJump={jump} />
+            <ValidationPanel
+              result={validation}
+              onJump={jump}
+              duplicates={overview?.duplicates}
+              onOpen={(entry) => goToPointer(entry, '')}
+            />
           </div>
         </aside>
       </div>

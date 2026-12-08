@@ -1,17 +1,40 @@
-import type { Finding, ValidationResult } from '@shared/types';
+import type { DuplicateId, EntrySummary, Finding, ValidationResult } from '@shared/types';
 
 export function ValidationPanel({
   result,
   onJump,
+  duplicates = [],
+  onOpen,
 }: {
   result: ValidationResult | null | undefined;
   onJump(finding: Finding): void;
+  /** Project-wide, so shown whichever file is open. */
+  duplicates?: DuplicateId[];
+  onOpen?(entry: EntrySummary): void;
 }) {
   if (!result)
     return <p className="muted">No validation result (no schema pack for this version).</p>;
   const advice = result.advice ?? [];
   return (
     <div>
+      {duplicates.length > 0 ? (
+        <section aria-label="Duplicate ids">
+          <h2 className="pane-title">Duplicate ids · {duplicates.length}</h2>
+          <p className="muted">Only one entry per id is used. Rename the others.</p>
+          {duplicates.map((d) => (
+            <div key={d.id}>
+              <span className="badge badge--error">duplicate</span> <span>{d.message}</span>
+              {d.locations.map((l) => (
+                <div key={`${l.file}${l.pointer}`}>
+                  <button type="button" className="link-button" onClick={() => onOpen?.(l)}>
+                    {l.file}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      ) : null}
       <h2 className="pane-title">
         Validation · {result.errors} error{result.errors === 1 ? '' : 's'}, {result.warnings}{' '}
         warning

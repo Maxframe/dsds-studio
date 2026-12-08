@@ -222,3 +222,27 @@ describe('style guide order on save', () => {
     expect(disk).toBe(text);
   });
 });
+
+describe('an id declared in two files', () => {
+  const put = (path: string, id: string) =>
+    api.request(`/api/projects/acme-design/file?path=${path}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: `kind: entry\nid: ${id}\nname: X\ndescription: x\n` }),
+    });
+  const overview = async () => (await api.request('/api/projects/acme-design')).json();
+
+  it("reports the resolver's duplicate with every place that declares it", async () => {
+    await createProject();
+    await put('a.dsds.yaml', 'twice');
+    expect((await overview()).duplicates).toEqual([]);
+    await put('b.dsds.yaml', 'twice');
+    const { duplicates } = await overview();
+    expect(duplicates).toHaveLength(1);
+    expect(duplicates[0].id).toBe('twice');
+    expect(duplicates[0].locations.map((l: { file: string }) => l.file)).toEqual([
+      'a.dsds.yaml',
+      'b.dsds.yaml',
+    ]);
+  });
+});

@@ -128,6 +128,8 @@ Examples, Style guide, AGENTS.md, manifest, CHANGELOG) and comparing the app. So
       (`src/shared/idTree.ts`, `tests/id-tree.test.ts`, `tests/entry-tree.test.tsx`; ADR 0008)
 - [x] Filter field above the tree (shadcn InputGroup): every word must appear in an entry's id, name or
       kind; matching groups open while it is set; Escape or the clear button restores the tree
+- [x] Warn about an id declared in two files: the validation panel shows the pack resolver's
+      `duplicate-entry` problem with each file, since DSDS-04 only checks one document
 - [ ] Open/closed state of tree groups remembered per project
 - [ ] Quick-open palette (Ctrl+K) to jump to any entry by id or name
 - [ ] Tokens without an entry: list the token files' tokens that no entry documents (linked folders)

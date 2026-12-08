@@ -186,6 +186,13 @@ export interface LinkResult {
   warnings: string[];
 }
 
+/** An entry id that more than one document declares, as the pack's resolver reports it. */
+export interface DuplicateId {
+  id: string;
+  message: string;
+  locations: EntrySummary[];
+}
+
 export interface ProjectOverview {
   slug: string;
   title: string | null;
@@ -195,6 +202,7 @@ export interface ProjectOverview {
   entries: EntrySummary[];
   problems: Array<{ file: string; message: string }>;
   validation: Record<string, ValidationResult>;
+  duplicates: DuplicateId[];
 }
 
 export interface FileState {
