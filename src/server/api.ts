@@ -6,6 +6,16 @@ import type { EditOp, LinkRequest, RefTarget, ValidationResult } from '@shared/t
 import { DsdsDocument } from './documents/document';
 import { applyOpsToFile, FileNotFound } from './documents/edit';
 import { inspectFolder, listFolders } from './links';
+import {
+  createFile,
+  createFolder,
+  FileError,
+  listTree,
+  movePath,
+  pathInside,
+  readText,
+  trashPath,
+} from './projects/files';
 import { listPacks, packForSchemaVersion, PACKS_DIR } from './packs';
 import { diffRevisions } from './projects/diff';
 import { stampChanged } from './projects/stamp';
@@ -156,7 +166,12 @@ export function createApi(workspace: Workspace = new Workspace()): Hono {
       title: project.title(),
       schemaVersion: project.schemaVersion,
       pack: match ? { version: match.pack.version, exact: match.exact } : null,
-      documents: project.documents.map((d) => ({ path: d.path, format: d.format })),
+      documents: project.documents.map((d) => ({
+        path: d.path,
+        format: d.format,
+        base: d.doc.isBaseDocument,
+        empty: d.doc.toValue() === null,
+      })),
       entries: project.entries(),
       problems: project.problems,
       validation,
@@ -278,6 +293,90 @@ export function createApi(workspace: Workspace = new Workspace()): Hono {
     } catch (e) {
       return fail((e as Error).message, /not found/i.test((e as Error).message) ? 404 : 400);
     }
+  });
+
+  // The Files view: the documentation folder as it is, and changes to it.
+  const inProject = (slug: string, work: (dir: string) => Response): Response => {
+    const dir = workspace.dirOf(slug);
+    if (!dir) return fail('Project not found', 404);
+    try {
+      return work(dir);
+    } catch (e) {
+      return fail((e as Error).message, e instanceof FileError ? e.status : 400);
+    }
+  };
+  const ok = (body: unknown, status: 200 | 201 = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  app.get('/api/projects/:slug/tree', (c) =>
+    inProject(c.req.param('slug'), (dir) => ok(listTree(dir))),
+  );
+
+  app.post('/api/projects/:slug/tree', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      type?: unknown;
+      path?: unknown;
+      text?: unknown;
+    };
+    const path = typeof body.path === 'string' ? body.path : '';
+    return inProject(c.req.param('slug'), (dir) => {
+      if (body.type === 'folder') createFolder(dir, path);
+      else createFile(dir, path, typeof body.text === 'string' ? body.text : '');
+      return ok({ path }, 201);
+    });
+  });
+
+  app.post('/api/projects/:slug/tree/move', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { from?: unknown; to?: unknown };
+    const slug = c.req.param('slug');
+    return inProject(slug, (dir) => {
+      const to = typeof body.to === 'string' ? body.to : '';
+      movePath(dir, typeof body.from === 'string' ? body.from : '', to);
+      forget(slug);
+      return ok({ path: to });
+    });
+  });
+
+  app.delete('/api/projects/:slug/tree', (c) => {
+    const slug = c.req.param('slug');
+    return inProject(slug, (dir) => {
+      const trashed = trashPath(dir, c.req.query('path') ?? '');
+      forget(slug);
+      return ok({ trashed });
+    });
+  });
+
+  // Any text file of the project, as text: notes, token sources, a document that is still empty.
+  app.get('/api/projects/:slug/text', (c) => {
+    const slug = c.req.param('slug');
+    const path = c.req.query('path') ?? '';
+    return inProject(slug, (dir) => {
+      const text = readText(dir, path);
+      remember(slug, path, text);
+      return ok({ text });
+    });
+  });
+
+  app.put('/api/projects/:slug/text', async (c) => {
+    const slug = c.req.param('slug');
+    const path = c.req.query('path') ?? '';
+    const { text } = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+    if (typeof text !== 'string') return fail('text is required');
+    return inProject(slug, (dir) => {
+      const current = readText(dir, path);
+      const before = seen.get(seenKey(slug, path));
+      if (before && digest(current) !== before)
+        return fail(
+          'The file changed on disk since it was opened here. Nothing was overwritten: reload to see the current file.',
+          409,
+        );
+      writeFileSync(pathInside(dir, path), text);
+      remember(slug, path, text);
+      return ok({ text });
+    });
   });
 
   // The draft: files that differ from the last saved version.

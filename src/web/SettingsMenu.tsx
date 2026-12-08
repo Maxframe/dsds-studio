@@ -83,11 +83,11 @@ export function SettingsMenu({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <IconButton variant="ghost" size="icon" label="Settings">
+        <IconButton variant="ghost" size="icon" label="Preferences" tooltipSide="right">
           <SettingsIcon />
         </IconButton>
       </PopoverTrigger>
-      <PopoverContent align="start" className="grid w-80 gap-4">
+      <PopoverContent side="right" align="end" className="grid w-80 gap-4">
         <Row label="Color scheme">
           <Choice
             label="Color scheme"

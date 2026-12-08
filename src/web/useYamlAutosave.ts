@@ -17,7 +17,7 @@ export function useYamlAutosave(
   onSaved: (path: string, state: FileState) => Promise<void> | void,
 ) {
   const [status, setStatus] = useState<YamlStatus>({ kind: 'ok', message: 'Saved' });
-  const pending = useRef<{ path: string; text: string } | null>(null);
+  const pending = useRef<{ path: string; text: string; raw: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedHandler = useRef(onSaved);
   useEffect(() => {
@@ -31,14 +31,16 @@ export function useYamlAutosave(
     const job = pending.current;
     if (!job) return;
     pending.current = null;
-    const problem = parseDocument(job.text).errors[0];
+    const problem = job.raw ? undefined : parseDocument(job.text).errors[0];
     if (problem) {
       setStatus({ kind: 'error', message: `Not saved: ${firstLine(problem.message)}` });
       return;
     }
     setStatus({ kind: 'saving', message: 'Saving…' });
     try {
-      const state = await api.saveText(slug, job.path, job.text);
+      const state: FileState = job.raw
+        ? { format: 'yaml', value: null, ...(await api.saveFileText(slug, job.path, job.text)) }
+        : await api.saveText(slug, job.path, job.text);
       await savedHandler.current(job.path, state);
       setStatus({ kind: 'ok', message: 'Saved' });
     } catch (e) {
@@ -46,11 +48,14 @@ export function useYamlAutosave(
     }
   }, [slug]);
 
-  /** The user typed: remember the text and save after a pause. */
+  /**
+   * The user typed: remember the text and save after a pause. A `raw` file is not a DSDS document,
+   * so it is saved as typed.
+   */
   const schedule = useCallback(
-    (path: string, text: string) => {
-      pending.current = { path, text };
-      const problem = parseDocument(text).errors[0];
+    (path: string, text: string, raw = false) => {
+      pending.current = { path, text, raw };
+      const problem = raw ? undefined : parseDocument(text).errors[0];
       setStatus(
         problem
           ? { kind: 'error', message: `Not saved: ${firstLine(problem.message)}` }

@@ -158,7 +158,7 @@ export class Project {
    */
   validate(packVersion: string, strict = false): Map<string, ValidationResult> {
     const runtime = loadPackRuntime(packVersion);
-    const cliEntities = this.documents.flatMap((d) => runtime.entriesIn(d.doc.toValue()));
+    const cliEntities = this.mappings().flatMap((value) => runtime.entriesIn(value));
     const advice = lintFiles(
       packVersion,
       this.dir,
@@ -192,8 +192,15 @@ export class Project {
 
   /** Upstream's resolver: addresses, reuse, backlinks (`incoming`) and project-level problems. */
   resolve(packVersion: string): ResolveResult {
-    const values = this.documents.map((d) => d.doc.toValue());
-    return loadPackRuntime(packVersion).resolveProject(values);
+    return loadPackRuntime(packVersion).resolveProject(this.mappings());
+  }
+
+  /**
+   * The documents that are YAML mappings. The pack's helpers expect one, so an empty file (just
+   * created) is left to the validator, which reports it.
+   */
+  private mappings(): unknown[] {
+    return this.documents.map((d) => d.doc.toValue()).filter(isRecord);
   }
 }
 

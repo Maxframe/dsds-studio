@@ -116,6 +116,8 @@ function replaceDoc(view: EditorView, next: string) {
 export function CodePanel(props: {
   /** The saved text of the open file. */
   text: string;
+  /** Not YAML or JSON (notes, for example): no highlighting. */
+  plain?: boolean;
   /** Pointer to highlight (the field being edited in the form), or null. */
   highlightPointer: string | null;
   /** The user typed. Called with the full new text. */
@@ -151,7 +153,7 @@ export function CodePanel(props: {
           stickyAncestors(),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          yaml(),
+          ...(handlers.current.plain ? [] : [yaml()]),
           autocompletion({
             override: [
               (ctx: CompletionContext) => {
@@ -175,7 +177,9 @@ export function CodePanel(props: {
           wrapIndent(),
           highlightField,
           theme,
-          EditorView.contentAttributes.of({ 'aria-label': 'Document YAML' }),
+          EditorView.contentAttributes.of({
+            'aria-label': handlers.current.plain ? 'File text' : 'Document YAML',
+          }),
           EditorView.updateListener.of((u) => {
             if (u.transactions.some((t) => t.annotation(fromOutside))) return;
             if (u.docChanged) {

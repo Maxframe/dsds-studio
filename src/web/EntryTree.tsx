@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, FileText, Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { cn } from '@web/lib/utils';
 import { Button } from '@web/components/ui/button';
 import {
@@ -14,13 +14,16 @@ import { IconButton } from './IconButton';
 import { buildIdTree, matchesQuery, pathTo } from '@shared/idTree';
 import { kindLabels } from '@shared/namespaced';
 import { insertOps, listRanker } from '@shared/order';
-import { AddEntryPanel, NewEntryInput } from './NewEntry';
+import { NewEntryForm, type NewEntry } from './NewEntry';
+import { baseDocument, documentText } from '@shared/documents';
 import type { SchemaBundle, SchemaNode } from '@shared/schema';
 import { defaultValueFor, effective, kindOptions, propertyOf } from '@shared/schema';
 import type { EditOp, EntrySummary, ProjectOverview, ValidationResult } from '@shared/types';
 
 export type Selection =
   | { type: 'document'; file: string }
+  /** A file edited as text: not a DSDS document, or one with nothing in it yet. */
+  | { type: 'text'; file: string }
   | { type: 'entry'; file: string; pointer: string; origin: EntrySummary['origin'] };
 
 export const sameSelection = (a: Selection | null, b: Selection | null) =>
@@ -28,7 +31,7 @@ export const sameSelection = (a: Selection | null, b: Selection | null) =>
   !!b &&
   a.type === b.type &&
   a.file === b.file &&
-  (a.type === 'document' || (b.type === 'entry' && a.pointer === b.pointer));
+  (a.type !== 'entry' || (b.type === 'entry' && a.pointer === b.pointer));
 
 /** Count findings that belong to an entry (their pointer sits under the entry's). */
 function counts(result: ValidationResult | undefined, pointer: string) {
@@ -113,20 +116,19 @@ export function EntryTree(props: {
   entryItems: SchemaNode | null;
   /** The schema node for items of the base document's `shared` list. */
   sharedItems: SchemaNode | null;
+  /** The schema node of a document that lists entries, for the defaults of a new one. */
+  docNode: SchemaNode | null;
   /** The namespace a new custom kind gets, so nobody has to type it. */
   namespace: string;
   apply(file: string, ops: EditOp[]): Promise<void>;
+  /** Write a new document (`create`), or fill one that is still empty. */
+  writeFile(file: string, text: string, create: boolean, single: boolean): Promise<void>;
   onRemove(entry: EntrySummary): void;
   onDuplicate(entry: EntrySummary): void;
 }) {
   const { overview, selection, onSelect, bundle, entryItems, sharedItems } = props;
-  const baseFile = overview.documents[0]?.path;
-  // A standalone entry file is listed under its kind below, so it is not repeated as a document.
-  const entryFiles = new Set(
-    overview.entries.filter((e) => e.origin === 'standalone').map((e) => e.file),
-  );
-  const documents = overview.documents.filter((d) => !entryFiles.has(d.path));
-  // Which "add" is open: a group's inline name field, or the general panel for any kind.
+  const baseFile = baseDocument(overview);
+  // Which "add" is open: a group's form, or the general one for any kind.
   const [adding, setAdding] = useState<string | 'panel' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const kinds = bundle && entryItems ? kindOptions(bundle, entryItems) : [];
@@ -135,7 +137,7 @@ export function EntryTree(props: {
     bundle && entryItems
       ? propertyOf(bundle, effective(bundle, entryItems, {}), 'kind', undefined)?.namespacePattern
       : undefined;
-  const canAdd = !!bundle && !!baseFile && !!entryItems;
+  const canAdd = !!bundle && !!entryItems;
   const kindsInUse = new Map<string, number>();
   for (const e of overview.entries) {
     if (e.origin === 'shared' || !e.kind) continue;
@@ -143,48 +145,66 @@ export function EntryTree(props: {
   }
 
   /**
-   * Add `value` to the base document's `entries` or `shared` list, then open it. An entry goes where
-   * the style guide puts its kind (after what it is built on); a shared entry goes last.
+   * Write a new entry where the form says, then open it. In a list it goes where the style guide puts
+   * its kind (after what it is built on); a shared entry goes last.
    */
-  const appendToBase = async (shared: boolean, value: object) => {
-    if (!baseFile || !bundle) return;
+  const create = async ({ kind, name, id, to }: NewEntry) => {
+    const shared = kind === 'shared';
+    const node = shared ? sharedItems : entryItems;
+    if (!bundle || !node) return;
+    const value = {
+      ...(defaultValueFor(bundle, node, shared ? {} : { kind }) as object),
+      id,
+      name,
+    };
     const list = shared ? '/shared' : '/entries';
     const origin = shared ? 'shared' : 'entries';
-    const existing = overview.entries
-      .filter((e) => e.file === baseFile && e.origin === origin)
-      .sort((a, b) => indexOf(a.pointer) - indexOf(b.pointer))
-      .map((e) => ({ kind: e.kind ?? undefined }));
-    const rank = !shared && entryItems ? listRanker(bundle, 'entries', entryItems) : null;
-    const { ops, index } = insertOps(list, existing, value, rank);
     try {
       setError(null);
-      await props.apply(baseFile, ops);
+      const empty =
+        to.type === 'existing' && overview.documents.some((d) => d.path === to.file && d.empty);
+      if (empty || (to.type === 'new' && to.holds === 'one')) {
+        await props.writeFile(to.file, documentText(to.file, value), !empty, true);
+        onSelect({ type: 'entry', file: to.file, pointer: '', origin: 'standalone' });
+      } else if (to.type === 'new') {
+        const document = {
+          ...(props.docNode ? (defaultValueFor(bundle, props.docNode, {}) as object) : {}),
+          schemaVersion: overview.schemaVersion,
+          name: overview.title ?? name,
+          entries: shared ? undefined : [value],
+          shared: shared ? [value] : undefined,
+        };
+        await props.writeFile(to.file, documentText(to.file, document), true, false);
+        onSelect({ type: 'entry', file: to.file, pointer: `${list}/0`, origin });
+      } else {
+        const existing = overview.entries
+          .filter((e) => e.file === to.file && e.origin === origin)
+          .sort((a, b) => indexOf(a.pointer) - indexOf(b.pointer))
+          .map((e) => ({ kind: e.kind ?? undefined }));
+        const rank = !shared && entryItems ? listRanker(bundle, 'entries', entryItems) : null;
+        const { ops, index } = insertOps(list, existing, value, rank);
+        await props.apply(to.file, ops);
+        onSelect({ type: 'entry', file: to.file, pointer: `${list}/${index}`, origin });
+      }
       setAdding(null);
-      onSelect({ type: 'entry', file: baseFile, pointer: `${list}/${index}`, origin });
     } catch (e) {
       setError((e as Error).message);
     }
   };
 
-  /** Add an entry of `kind` (or a shared one) to the base document, then open it. */
-  const create = async (kind: string | 'shared', name: string) => {
-    const shared = kind === 'shared';
-    const node = shared ? sharedItems : entryItems;
-    if (!bundle || !node || !baseFile) return;
-    const taken = new Set(overview.entries.map((e) => e.id));
-    const slug =
-      name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'entry';
-    let id = slug;
-    for (let n = 2; taken.has(id); n++) id = `${slug}-${n}`;
-    await appendToBase(shared, {
-      ...(defaultValueFor(bundle, node, shared ? {} : { kind }) as object),
-      id,
-      name,
-    });
-  };
+  const form = (kind?: string) => (
+    <NewEntryForm
+      overview={overview}
+      kind={kind}
+      standard={kinds}
+      namespace={props.namespace}
+      pattern={kindPattern}
+      inUse={kindsInUse}
+      onCreate={(entry) => void create(entry)}
+      onCancel={() => setAdding(null)}
+      error={error}
+    />
+  );
 
   const startAdding = (what: string | 'panel') => {
     setError(null);
@@ -294,40 +314,7 @@ export function EntryTree(props: {
             </TreeButton>
           </div>
         ) : null}
-        {adding === 'panel' ? (
-          <AddEntryPanel
-            standard={kinds}
-            namespace={props.namespace}
-            pattern={kindPattern}
-            inUse={kindsInUse}
-            onCreate={(kind, name) => void create(kind, name)}
-            onCancel={() => setAdding(null)}
-            error={error}
-          />
-        ) : null}
-        {(filtering ? [] : documents).map((d, i) => {
-          const sel: Selection = { type: 'document', file: d.path };
-          const c = counts(overview.validation[d.path], '');
-          return (
-            <div
-              key={d.path}
-              className={cn('tree-row', sameSelection(selection, sel) && 'tree-row--active')}
-            >
-              <TreeButton
-                active={sameSelection(selection, sel)}
-                title={d.path}
-                onClick={() => onSelect(sel)}
-              >
-                {/* The first document is the base (DSDS: the top-level container); others by file. */}
-                <span className="flex min-w-0 items-center gap-2">
-                  <FileText aria-hidden className="size-4 shrink-0" />
-                  <span className="truncate">{i === 0 ? 'Base' : d.path}</span>
-                </span>
-                {c.errors ? <span className="badge badge--error">{c.errors}</span> : null}
-              </TreeButton>
-            </div>
-          );
-        })}
+        {adding === 'panel' ? form() : null}
       </div>
 
       {filtering && groups.length === 0 ? (
@@ -355,7 +342,7 @@ export function EntryTree(props: {
                 <span className="inline-block first-letter:uppercase">{labelOf(group)}</span>
               </CollapsibleTrigger>
             </h2>
-            {canAdd && (group !== 'shared' || sharedItems) ? (
+            {canAdd && (group !== 'shared' || (sharedItems && baseFile)) ? (
               <span className="tree-row-actions">
                 <AddButton
                   label={`Add ${labelOf(group)} entry`}
@@ -365,14 +352,7 @@ export function EntryTree(props: {
               </span>
             ) : null}
           </div>
-          {adding === group ? (
-            <NewEntryInput
-              label={`New ${labelOf(group)} name`}
-              onCreate={(name) => void create(group, name)}
-              onCancel={() => setAdding(null)}
-              error={error}
-            />
-          ) : null}
+          {adding === group ? form(group) : null}
           <CollapsibleContent>
             <div className="tree-rows">
               <IdNodes

@@ -33,7 +33,7 @@ const overview = (findings: ProjectOverview['validation'] = {}): ProjectOverview
   title: 'Demo',
   schemaVersion: '0.23.1',
   pack: null,
-  documents: [{ path: 'tokens.dsds.yaml', format: 'yaml' }],
+  documents: [{ path: 'tokens.dsds.yaml', format: 'yaml', base: true, empty: false }],
   entries: ids.map(entry),
   problems: [],
   duplicates: [],
@@ -51,7 +51,9 @@ function Tree(props: { overview?: ProjectOverview; start?: Selection | null }) {
       entryItems={null}
       sharedItems={null}
       namespace="demo"
+      docNode={null}
       apply={async () => {}}
+      writeFile={async () => {}}
       onRemove={() => {}}
       onDuplicate={() => {}}
     />

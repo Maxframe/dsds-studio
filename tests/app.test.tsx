@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -107,6 +108,10 @@ async function openRefsProject(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: /demo-system/ }));
 }
 
+/** Show one of the sidebar views from the rail. */
+const showView = (user: ReturnType<typeof userEvent.setup>, name: 'Files' | 'Entries') =>
+  user.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
+
 const yamlText = () => document.querySelector('.cm-content')?.textContent ?? '';
 
 describe('app', () => {
@@ -131,19 +136,32 @@ describe('app', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it('shows a "New entry" row, then a "Base" row, ahead of the kind groups', async () => {
+  it('keeps entries and files in their own sidebar views, picked from the rail', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
-    expect(screen.queryByRole('heading', { name: 'Files' })).toBeNull();
-    const add = await screen.findByRole('button', { name: 'New entry' });
-    const base = screen.getByRole('button', { name: 'Base' });
-    const system = screen.getByRole('group', { name: 'system' });
-    const before = Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(add.compareDocumentPosition(base) & before).toBeTruthy();
-    expect(base.compareDocumentPosition(system) & before).toBeTruthy();
-    // The row has a file icon like the "New entry" row has a plus; the file it stands for is its tooltip.
-    expect(base.querySelector('svg')).toBeTruthy();
-    expect(base.getAttribute('title')).toBe('demo-system.dsds.yaml');
+    expect(await screen.findByRole('button', { name: 'New entry' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Base' })).toBeNull();
+    // Text queries also see hidden views, so check that it sits in one.
+    expect((await screen.findByText('No unsaved changes')).closest('[hidden]')).toBeTruthy();
+
+    await showView(user, 'Files');
+    await screen.findByRole('button', { name: 'demo-system.dsds.yaml' });
+    expect(await screen.findByText('No unsaved changes')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'New entry' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    expect(screen.getByText('Schema version')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Base' })).toBeNull();
+  });
+
+  it('hides the sidebar and brings it back when a rail view is picked', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await user.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+    const shell = document.querySelector('.project-shell') as HTMLElement;
+    expect(shell.classList.contains('project-shell--no-sidebar')).toBe(true);
+    await showView(user, 'Entries');
+    expect(shell.classList.contains('project-shell--no-sidebar')).toBe(false);
   });
 
   it('offers to declare platforms when a project is created, and shows what will be saved', async () => {
@@ -203,7 +221,7 @@ describe('app', () => {
     const user = userEvent.setup();
     await openNewProject(user);
     const root = document.documentElement;
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Preferences' }));
     await user.click(screen.getByRole('radio', { name: 'Color scheme: dark' }));
     await user.click(screen.getByRole('radio', { name: 'Corner radius: large' }));
     await choose(user, screen.getByRole('combobox', { name: 'Theme' }), 'Stone');
@@ -228,6 +246,7 @@ describe('app', () => {
   it('shows the draft since the last version and discards it on request', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     // A new project starts at its first version: nothing to save.
     expect(await screen.findByText('No unsaved changes')).toBeTruthy();
     const name = screen.getAllByDisplayValue('Demo System')[0] as HTMLElement;
@@ -269,6 +288,7 @@ describe('app', () => {
   it('quicksaves the draft from the button and from Ctrl+S', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     expect(await screen.findByText('No unsaved changes', {}, { timeout: 5000 })).toBeTruthy();
@@ -286,6 +306,7 @@ describe('app', () => {
   it('saves a named version with a tag, and shows why a tag is refused', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Save version…' }));
     await user.type(screen.getByLabelText('Version label'), 'First release');
@@ -305,6 +326,7 @@ describe('app', () => {
   it('lists the history with quicksaves folded away, and names and tags versions', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
@@ -334,6 +356,7 @@ describe('app', () => {
   it('reviews the draft entry by entry, and compares an earlier version from the history', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'Reviewed');
     await user.click(screen.getByRole('button', { name: 'Review changes' }));
     const dialog = await screen.findByRole('dialog');
@@ -358,6 +381,7 @@ describe('app', () => {
   it('says so when there are no differences to review', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'Temp');
     await editName(user, 'Demo System');
     // Back to the saved content: the draft still lists the file, but the comparison finds nothing.
@@ -370,6 +394,7 @@ describe('app', () => {
   it('restores an earlier version as a new one, with nothing unsaved', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
@@ -396,6 +421,7 @@ describe('app', () => {
   it('asks what to do with unsaved changes before restoring', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
@@ -426,6 +452,7 @@ describe('app', () => {
   it('discards unsaved changes and restores when asked to', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
@@ -452,6 +479,7 @@ describe('app', () => {
   it('stamps the changed entries with today’s date when saving a named version, unless unchecked', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
+    await showView(user, 'Files');
     const base = join(ws.root, 'demo-system', 'demo-system.dsds.yaml');
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Save version…' }));
@@ -482,16 +510,18 @@ describe('app', () => {
     await openNewProject(user);
     await addEntry(user, 'component', 'Button');
     await screen.findByRole('button', { name: 'More actions for Button' }, { timeout: 5000 });
-    const toolbar = ['Back to projects', 'Settings', 'Hide code panel'];
+    const toolbar = ['Back to projects', 'Preferences', 'Hide code panel'];
     for (const name of toolbar) expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(iconOnlyButtons().length).toBeGreaterThanOrEqual(8);
     expect(iconButtonsMissingHints()).toEqual([]);
 
     // Overlays are part of the app too: the history popover and the add panel.
+    await showView(user, 'Files');
     await user.click(screen.getByRole('button', { name: 'History' }));
     await screen.findByText('Initial version');
     expect(iconButtonsMissingHints()).toEqual([]);
     await user.keyboard('{Escape}');
+    await showView(user, 'Entries');
     await user.click(screen.getByRole('button', { name: 'New entry' }));
     expect(iconButtonsMissingHints()).toEqual([]);
   });
@@ -499,8 +529,8 @@ describe('app', () => {
   it('shows a tooltip when a toolbar icon button is hovered', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
-    await user.hover(screen.getByRole('button', { name: 'Settings' }));
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Settings');
+    await user.hover(screen.getByRole('button', { name: 'Preferences' }));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Preferences');
   });
 
   describe('new entries go where the style guide puts their kind', () => {
@@ -894,11 +924,11 @@ entries:
     await screen.findByRole('button', { name: 'More actions for Button' }, { timeout: 5000 });
     await user.click(screen.getByRole('button', { name: 'Add component entry' }));
     // Same name again: the id gets a suffix instead of colliding.
-    await user.type(screen.getByLabelText('New component name'), 'Button{Enter}');
+    await user.type(screen.getByLabelText('Entry name'), 'Button{Enter}');
     await waitFor(() => expect(screen.getAllByDisplayValue('button-2').length).toBeGreaterThan(0), {
       timeout: 5000,
     });
-    expect(screen.queryByLabelText('New component name')).toBeNull();
+    expect(screen.queryByLabelText('Entry name')).toBeNull();
     expect(yamlText()).toContain('kind: component');
   });
 
@@ -906,9 +936,9 @@ entries:
     const user = userEvent.setup();
     await openNewProject(user);
     await user.click(await screen.findByRole('button', { name: 'Add system entry' }));
-    await user.type(screen.getByLabelText('New system name'), 'Nope');
+    await user.type(screen.getByLabelText('Entry name'), 'Nope');
     await user.keyboard('{Escape}');
-    expect(screen.queryByLabelText('New system name')).toBeNull();
+    expect(screen.queryByLabelText('Entry name')).toBeNull();
   });
 
   it('removes an entry from a document after confirming', async () => {
@@ -1031,6 +1061,141 @@ entries:
       timeout: 5000,
     });
     expect(existsSync(join(dir, '.dsds-trash'))).toBe(true);
+  });
+});
+
+describe('files and where new entries go', () => {
+  type User = ReturnType<typeof userEvent.setup>;
+  const dir = () => join(ws.root, 'demo-system');
+  const read = (path: string) => readFileSync(join(dir(), path), 'utf8');
+  const reopen = async (user: User) => {
+    await user.click(screen.getByRole('button', { name: 'Back to projects' }));
+    await user.click(await screen.findByRole('button', { name: /demo-system/ }));
+    await screen.findByRole('button', { name: 'New entry' }, { timeout: 5000 });
+  };
+  const fill = async (user: User, label: string, value: string) => {
+    await user.clear(screen.getByLabelText(label));
+    await user.type(screen.getByLabelText(label), value);
+  };
+  const startEntry = async (user: User, kind: string, name: string) => {
+    await user.click(screen.getByRole('button', { name: 'New entry' }));
+    await user.click(screen.getByPlaceholderText('Select or type a kind'));
+    await user.click(screen.getByRole('option', { name: new RegExp(`^${kind}`) }));
+    await user.type(screen.getByLabelText('Entry name'), name);
+  };
+  const create = (user: User) => user.click(screen.getByRole('button', { name: 'Create' }));
+  const added = (name: string) =>
+    screen.findByRole('button', { name: `More actions for ${name}` }, { timeout: 5000 });
+  const BADGE =
+    '{\n  "kind": "component",\n  "id": "badge",\n  "name": "Badge",\n  "description": "x"\n}\n';
+
+  it('saves a new entry to a new file in a new folder, with the id as typed', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await startEntry(user, 'token', 'Action Primary');
+    await fill(user, 'Entry id', 'color.action.primary');
+    await choose(user, screen.getByRole('combobox', { name: 'Save to' }), 'New file…');
+    await fill(user, 'New file path', 'docs/color/primary.dsds.yaml');
+    await create(user);
+    await added('Action Primary');
+    expect(read('docs/color/primary.dsds.yaml')).toMatch(/^[^]*id: color\.action\.primary/);
+    expect(read('docs/color/primary.dsds.yaml')).not.toContain('schemaVersion');
+  });
+
+  it('can start a new file as a list, and add the next entry to it', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await startEntry(user, 'component', 'Button');
+    await choose(user, screen.getByRole('combobox', { name: 'Save to' }), 'New file…');
+    await fill(user, 'New file path', 'components.dsds.yaml');
+    await user.click(screen.getByRole('radio', { name: 'A list' }));
+    await create(user);
+    await added('Button');
+    await startEntry(user, 'component', 'Link');
+    await choose(user, screen.getByRole('combobox', { name: 'Save to' }), 'components.dsds.yaml');
+    await create(user);
+    await added('Link');
+    expect(read('components.dsds.yaml')).toContain('schemaVersion');
+    expect(read('components.dsds.yaml')).toContain('id: button');
+    expect(read('components.dsds.yaml')).toContain('id: link');
+    expect(read('demo-system.dsds.yaml')).not.toContain('id: link');
+  });
+
+  it('adds to the base document even when an entry file sorts before it, and follows its layout', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    mkdirSync(join(dir(), 'a-entries'));
+    writeFileSync(join(dir(), 'a-entries/badge.dsds.json'), BADGE);
+    writeFileSync(
+      join(dir(), 'demo-system.dsds.yaml'),
+      `${read('demo-system.dsds.yaml')}refs:\n  - href: ./a-entries/badge.dsds.json\n    rel: file\n`,
+    );
+    await reopen(user);
+
+    // A token has no one-per-file habit here: it goes to the base document.
+    await startEntry(user, 'token', 'Red');
+    await create(user);
+    await added('Red');
+    expect(read('demo-system.dsds.yaml')).toContain('id: red');
+    expect(read('a-entries/badge.dsds.json')).toBe(BADGE);
+
+    // Components are kept one per file, so that is suggested, and the base lists the new file.
+    await startEntry(user, 'component', 'Chip');
+    await create(user);
+    await added('Chip');
+    expect(JSON.parse(read('a-entries/chip.dsds.json'))).toMatchObject({ id: 'chip' });
+    await waitFor(() =>
+      expect(read('demo-system.dsds.yaml')).toContain('./a-entries/chip.dsds.json'),
+    );
+  });
+
+  it('duplicates a JSON entry file as JSON', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    writeFileSync(join(dir(), 'badge.dsds.json'), BADGE);
+    await reopen(user);
+    await menuAction(user, 'Badge', 'Duplicate');
+    await added('Badge (copy)');
+    expect(JSON.parse(read('badge-copy.dsds.json'))).toMatchObject({ id: 'badge-copy' });
+    expect(existsSync(join(dir(), 'badge-copy.dsds.yaml'))).toBe(false);
+  });
+
+  it('creates, edits, renames and deletes folders and files in the Files view', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await showView(user, 'Files');
+
+    await user.click(screen.getByRole('button', { name: 'New folder' }));
+    await user.type(screen.getByLabelText('New folder name'), 'docs{Enter}');
+    await screen.findByRole('button', { name: 'More actions for docs' });
+
+    await menuAction(user, 'docs', 'New file here');
+    await user.type(await screen.findByLabelText('New file name'), 'notes.md{Enter}');
+    const editor = await screen.findByRole('textbox', { name: 'File text' });
+    await user.click(editor);
+    await user.keyboard('# Notes: [[');
+    await waitFor(() => expect(read('docs/notes.md')).toBe('# Notes: ['), { timeout: 5000 });
+
+    await menuAction(user, 'docs/notes.md', 'Rename or move');
+    await fill(user, 'New path for docs/notes.md', 'docs/intro.md');
+    await user.keyboard('{Enter}');
+    await screen.findByRole('button', { name: 'More actions for docs/intro.md' });
+    expect(read('docs/intro.md')).toBe('# Notes: [');
+
+    await menuAction(user, 'docs', 'Delete');
+    expect(screen.getByText('Moves docs to .dsds-trash')).toBeTruthy();
+    await user.click(screen.getByRole('menuitem', { name: 'Confirm delete' }));
+    await waitFor(() => expect(existsSync(join(dir(), 'docs'))).toBe(false));
+  });
+
+  it('says why a file operation was refused', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await showView(user, 'Files');
+    await menuAction(user, 'demo-system.dsds.yaml', 'Delete');
+    await user.click(screen.getByRole('menuitem', { name: 'Confirm delete' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('at least one DSDS document');
+    expect(existsSync(join(dir(), 'demo-system.dsds.yaml'))).toBe(true);
   });
 });
 

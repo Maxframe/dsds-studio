@@ -7,10 +7,13 @@
   --sidebar: min(var(--layout-sidebar-width), 30vw);
   --panel: min(
     var(--layout-panel-width),
-    max(var(--layout-panel-min-width), calc(100vw - var(--sidebar) - var(--layout-main-min-width)))
+    max(
+      var(--layout-panel-min-width),
+      calc(100vw - var(--layout-rail-width) - var(--sidebar) - var(--layout-main-min-width))
+    )
   );
   display: grid;
-  grid-template-columns: var(--sidebar) 0 minmax(0, 1fr) 0 var(--panel);
+  grid-template-columns: var(--layout-rail-width) var(--sidebar) 0 minmax(0, 1fr) 0 var(--panel);
   grid-template-rows: minmax(0, 1fr);
   height: 100vh;
 }
@@ -29,6 +32,63 @@
    The panel's column and the one before it are both 0 wide, so the grid placement still works. */
 .project-shell--no-panel .resizer[aria-label='Resize code panel'] {
   display: none;
+}
+/*
+ * Collapsed sidebar: like the code panel it stays mounted, so the tree keeps its filter and open
+ * groups. The resizer is only made invisible, since removing it would shift the grid placement.
+ */
+.project-shell--no-sidebar {
+  /* Zero with a unit: the panel width subtracts this inside calc(), where a bare 0 is invalid. */
+  --sidebar: calc(var(--space-xs) * 0);
+}
+.project-shell--no-sidebar .column--sidebar {
+  visibility: hidden;
+  overflow: hidden;
+  border-right-width: 0;
+}
+.project-shell--no-sidebar .resizer[aria-label='Resize sidebar'] {
+  visibility: hidden;
+}
+/* The rail: views of the sidebar at the top, preferences at the bottom. */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 0;
+  padding: var(--space-sm) 0;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+.rail [aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+.rail-end {
+  margin-top: auto;
+}
+.rail-item {
+  position: relative;
+  display: flex;
+}
+/* Unsaved changes, visible whichever view is open. */
+.rail-dot {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-xs);
+  width: var(--space-sm);
+  height: var(--space-sm);
+  border-radius: 50%;
+  background: var(--color-warning);
+  pointer-events: none;
+}
+.project-facts dt {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.project-facts dd {
+  margin: 0 0 var(--space-md);
+  overflow-wrap: anywhere;
 }
 /* A column is one pane: its own toolbar on top, then the scrolling content. */
 .column {
@@ -473,4 +533,37 @@
   font-size: var(--text-small);
   font-weight: var(--weight-normal);
   line-height: 1.43;
+}
+
+/* The Files view: nested lists, each level one step further in. */
+.file-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.file-tree-children {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin-top: var(--space-2xs);
+  padding-left: var(--space-md);
+}
+.new-entry-field {
+  display: grid;
+  gap: var(--space-2xs);
+  min-width: 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.new-entry-field input {
+  color: var(--color-text);
+}
+/* A file that is not a DSDS document: its text fills the middle column. */
+.column > .pane.pane--text {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
 }

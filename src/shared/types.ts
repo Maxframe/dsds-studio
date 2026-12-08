@@ -198,7 +198,14 @@ export interface ProjectOverview {
   title: string | null;
   schemaVersion: string | null;
   pack: { version: string; exact: boolean } | null;
-  documents: Array<{ path: string; format: DocumentFormat }>;
+  documents: Array<{
+    path: string;
+    format: DocumentFormat;
+    /** It holds a list of entries (it declares `schemaVersion`), not one entry. */
+    base: boolean;
+    /** Nothing is written in it yet. */
+    empty: boolean;
+  }>;
   entries: EntrySummary[];
   problems: Array<{ file: string; message: string }>;
   validation: Record<string, ValidationResult>;
@@ -269,4 +276,13 @@ export interface ResolvedEntry {
 /** What the pack's resolver works out for a whole project, by entry id. */
 export interface ResolvedProject {
   entries: Record<string, ResolvedEntry>;
+}
+
+/** A file or folder in the documentation folder. A `link` is listed but never followed. */
+export interface FileNode {
+  name: string;
+  /** Relative to the documentation folder, with forward slashes. */
+  path: string;
+  type: 'folder' | 'file' | 'link';
+  children?: FileNode[];
 }

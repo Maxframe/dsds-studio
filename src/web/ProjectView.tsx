@@ -1,8 +1,9 @@
-import { ArrowLeft, Braces } from 'lucide-react';
+import { Braces } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SchemaBundle, effective, nodeOf, propertyOf, type SchemaNode } from '@shared/schema';
 import { fieldUsage } from '@shared/field-usage';
 import { fileNameForId } from '@shared/filename';
+import { DOCUMENT_FILE, baseDocument, folderOf, relativeHref } from '@shared/documents';
 import { projectNamespace } from '@shared/namespaced';
 import { insertOps, listRanker } from '@shared/order';
 import { getAtPointer } from '@shared/pointer';
@@ -11,6 +12,7 @@ import type {
   EntrySummary,
   DraftState,
   FileState,
+  FileNode,
   Finding,
   ProjectOverview,
   RefTarget,
@@ -32,6 +34,9 @@ import { DraftBar, type SaveInput } from './DraftBar';
 import type { RestoreMode } from './RestoreDialog';
 import { EntryTree, removeHint, sameSelection, type Selection } from './EntryTree';
 import { ValidationPanel } from './ValidationPanel';
+import { FileTree } from './FileTree';
+import { ProjectFacts } from './ProjectFacts';
+import { Rail, SIDEBAR_VIEWS, type SidebarView } from './Rail';
 import { Resizer } from './Resizer';
 import { CodePanel } from './CodePanel';
 import { useYamlAutosave } from './useYamlAutosave';
@@ -75,6 +80,21 @@ function loadPanelOpen(): boolean {
   }
 }
 
+const SIDEBAR_KEY = 'dsds-studio.sidebar';
+type Sidebar = { view: SidebarView; open: boolean };
+
+function loadSidebar(): Sidebar {
+  try {
+    const s = JSON.parse(localStorage.getItem(SIDEBAR_KEY) ?? '{}') as Partial<Sidebar>;
+    return {
+      view: SIDEBAR_VIEWS.find((v) => v === s.view) ?? 'entries',
+      open: s.open !== false,
+    };
+  } catch {
+    return { view: 'entries', open: true };
+  }
+}
+
 const WIDTHS_KEY = 'dsds-studio.pane-widths';
 type Widths = { sidebar?: number; panel?: number };
 
@@ -94,7 +114,10 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
   const [overview, setOverview] = useState<ProjectOverview | null>(null);
   const [bundle, setBundle] = useState<SchemaBundle | null>(null);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [file, setFile] = useState<{ path: string; state: FileState } | null>(null);
+  const [file, setFile] = useState<{ path: string; raw: boolean; state: FileState } | null>(null);
+  const [tree, setTree] = useState<FileNode[]>([]);
+  // Why the selected file cannot be shown as text (a picture, for example).
+  const [unreadable, setUnreadable] = useState<{ path: string; why: string } | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [reload, setReload] = useState(0);
   const [targets, setTargets] = useState<RefTarget[]>([]);
@@ -106,6 +129,15 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
   const [notice, setNotice] = useState<string | null>(null);
   const [settings, updateSettings] = useSettings();
   const [widths, setWidths] = useState<Widths>(loadWidths);
+  const [sidebar, setSidebar] = useState<Sidebar>(loadSidebar);
+  const showSidebar = (next: Sidebar) => {
+    setSidebar(next);
+    try {
+      localStorage.setItem(SIDEBAR_KEY, JSON.stringify(next));
+    } catch {
+      /* per-viewer convenience only */
+    }
+  };
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen);
   // The toggle sits at the window's right edge in both states: in the code panel's toolbar while it
   // is open, in the form's toolbar once it is collapsed. It is a different element then, so focus
@@ -147,6 +179,10 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
           .then(setDraft)
           .catch(() => setDraft(null));
         api
+          .tree(slug)
+          .then(setTree)
+          .catch(() => setTree([]));
+        api
           .targets(slug)
           .then(setTargets)
           .catch(() => setTargets([]));
@@ -180,18 +216,29 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
       : null);
   const selFile = selection?.file;
 
+  const asText = selection?.type === 'text';
   useEffect(() => {
     if (!selFile) return;
+    if (asText) {
+      api
+        .fileText(slug, selFile)
+        .then(({ text }) => {
+          setUnreadable(null);
+          setFile({ path: selFile, raw: true, state: { format: 'yaml', value: null, text } });
+        })
+        .catch((e: Error) => setUnreadable({ path: selFile, why: e.message }));
+      return;
+    }
     api
       .file(slug, selFile)
-      .then((state) => setFile({ path: selFile, state }))
+      .then((state) => setFile({ path: selFile, raw: false, state }))
       .catch((e: Error) => setError(e.message));
-  }, [slug, selFile, reload]);
+  }, [slug, selFile, asText, reload]);
 
-  const open = file && file.path === selFile ? file : null;
+  const open = file && file.path === selFile && file.raw === asText ? file : null;
 
   const yaml = useYamlAutosave(slug, async (path, state) => {
-    setFile((cur) => (cur && cur.path === path ? { path, state } : cur));
+    setFile((cur) => (cur && cur.path === path ? { ...cur, state } : cur));
     await refresh();
   });
   const flushYaml = yaml.flush;
@@ -201,7 +248,7 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
     async (path: string, ops: EditOp[]) => {
       await flushYaml();
       const state = await api.applyOps(slug, path, ops);
-      setFile((cur) => (cur && cur.path === path ? { path, state } : cur));
+      setFile((cur) => (cur && cur.path === path ? { ...cur, state } : cur));
       markYamlSaved();
       await refresh();
     },
@@ -505,6 +552,75 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
     }
   };
 
+  /**
+   * A base document that lists its entry files (`rel: file`) gets the new one listed too, so a
+   * reader that follows the list finds it.
+   */
+  const listEntryFile = async (path: string) => {
+    const base = overview && baseDocument(overview);
+    if (!base || base === path) return;
+    const value = (await api.file(slug, base)).value as { refs?: unknown };
+    const refs = Array.isArray(value.refs) ? (value.refs as unknown[]) : [];
+    const entryFiles = new Set(
+      overview?.entries
+        .filter((e) => e.origin === 'standalone')
+        .map((e) => relativeHref(base, e.file)),
+    );
+    const listsThem = refs.some((r) => {
+      const ref = r as { rel?: unknown; href?: unknown };
+      return ref.rel === 'file' && typeof ref.href === 'string' && entryFiles.has(ref.href);
+    });
+    if (!listsThem) return;
+    await applyTo(base, [
+      { op: 'append', pointer: '/refs', value: { href: relativeHref(base, path), rel: 'file' } },
+    ]);
+  };
+
+  /** Write a new document, or fill an empty one. */
+  const writeDocument = async (path: string, text: string, create: boolean, single: boolean) => {
+    await flushYaml();
+    if (create) await api.createPath(slug, 'file', path, text);
+    else await api.saveText(slug, path, text);
+    // A file that holds a single entry is listed like the others.
+    if (single) await listEntryFile(path);
+    setFile(null);
+    setReload((n) => n + 1);
+    await refresh();
+  };
+
+  const openPath = (path: string) => {
+    const document = overview?.documents.find((d) => d.path === path);
+    const entry = overview?.entries.find((e) => e.file === path && e.origin === 'standalone');
+    if (!document || document.empty) select({ type: 'text', file: path });
+    else if (entry) select({ type: 'entry', file: path, pointer: '', origin: 'standalone' });
+    else select({ type: 'document', file: path });
+  };
+
+  const createInTree = async (type: 'file' | 'folder', path: string) => {
+    await api.createPath(slug, type, path);
+    await refresh();
+    if (type === 'file') select({ type: 'text', file: path });
+  };
+
+  /** Rename, move or delete. Pending text is saved first, so it cannot bring the old file back. */
+  const changePath = async (from: string, to: string | null) => {
+    await flushYaml();
+    if (to === null) await api.trashPath(slug, from);
+    else await api.movePath(slug, from, to);
+    const hit = selFile === from || selFile?.startsWith(`${from}/`);
+    if (hit && selection) {
+      setSelected(
+        to === null ? null : { ...selection, file: `${to}${selection.file.slice(from.length)}` },
+      );
+      setFile(null);
+      setFocus(null);
+    } else if (selection) {
+      // Keep what is open open, even if it was only the default choice.
+      setSelected(selection);
+    }
+    await refresh();
+  };
+
   /** Copy an entry next to the original, with a free id and a "(copy)" name, and open the copy. */
   const duplicateEntry = async (e: EntrySummary) => {
     setNotice(null);
@@ -522,15 +638,17 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
       if (typeof copy.name === 'string') copy.name = `${copy.name} (copy)`;
 
       if (e.origin === 'standalone') {
-        const dir = e.file.includes('/') ? e.file.slice(0, e.file.lastIndexOf('/') + 1) : '';
-        const path = `${dir}${fileNameForId(id)}.dsds.yaml`;
-        await api.saveText(slug, path, state.text);
+        // The copy is in the same folder and the same format as the original.
+        const extension = DOCUMENT_FILE.exec(e.file)?.[0] ?? '.dsds.yaml';
+        const path = `${folderOf(e.file)}${fileNameForId(id)}${extension}`;
+        await api.createPath(slug, 'file', path, state.text);
         await api.applyOps(slug, path, [
           ...Object.entries(copy)
             .filter(([k]) => k === 'id' || k === 'name')
             .map(([k, value]) => ({ op: 'set' as const, pointer: `/${k}`, value })),
           ...('uuid' in original ? [{ op: 'remove' as const, pointer: '/uuid' }] : []),
         ]);
+        await listEntryFile(path);
         await refresh();
         select({ type: 'entry', file: path, pointer: '', origin: 'standalone' });
       } else {
@@ -585,6 +703,29 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
         <code>npm run pack:add</code>.
       </p>
     );
+  } else if (selection?.type === 'text') {
+    toolbarMain = (
+      <h1 className="toolbar-heading" title={selection.file}>
+        {selection.file}
+      </h1>
+    );
+    if (unreadable?.path === selection.file) {
+      editor = <p className="muted">{unreadable.why}</p>;
+    } else if (open) {
+      editor = (
+        <CodePanel
+          key={`text:${open.path}`}
+          text={open.state.text}
+          plain={!/\.(ya?ml|json)$/i.test(open.path)}
+          highlightPointer={null}
+          targets={targets}
+          onEdit={(text) => yaml.schedule(open.path, text, true)}
+          onCursorPointer={() => {}}
+          onBlur={() => void flushYaml()}
+          status={yaml.status}
+        />
+      );
+    }
   } else if (ctx && nodes && selection && open) {
     const entryNode =
       selection.type === 'entry' && selection.origin === 'shared'
@@ -673,7 +814,12 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
   return (
     <HelpContext.Provider value={settings.help}>
       <div
-        className={cn('project-shell', !panelOpen && 'project-shell--no-panel')}
+        className={cn(
+          'project-shell',
+          // A text file fills the middle column, so there is nothing to show beside it.
+          (!panelOpen || asText) && 'project-shell--no-panel',
+          !sidebar.open && 'project-shell--no-sidebar',
+        )}
         style={
           {
             ...(widths.sidebar ? { '--layout-sidebar-width': `${widths.sidebar}px` } : {}),
@@ -681,43 +827,62 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
           } as React.CSSProperties
         }
       >
+        <Rail
+          view={sidebar.view}
+          open={sidebar.open}
+          unsaved={!!draft && draft.changed.length > 0}
+          onBack={onBack}
+          onToggle={() => showSidebar({ ...sidebar, open: !sidebar.open })}
+          onView={(view) => showSidebar({ view, open: true })}
+        >
+          <SettingsMenu settings={settings} onChange={updateSettings} />
+        </Rail>
         <aside className="column column--sidebar">
           <header className="toolbar">
-            <IconButton variant="ghost" size="icon" label="Back to projects" onClick={onBack}>
-              <ArrowLeft />
-            </IconButton>
             <strong className="toolbar-title" title={slug}>
-              {overview?.title ?? slug}
+              {overview.title ?? slug}
             </strong>
-            <SettingsMenu settings={settings} onChange={updateSettings} />
           </header>
+          {/* All views stay mounted, so each keeps its own state while another is shown. */}
           <div className="pane">
-            <DraftBar
-              slug={slug}
-              draft={draft}
-              onDiscard={() => void discardDraft()}
-              onQuicksave={quicksave}
-              onSaveVersion={saveVersion}
-              onRestore={restoreVersion}
-            />
-            <p className="muted">
-              Schema {overview.schemaVersion ?? '?'}
-              {overview.pack && !overview.pack.exact
-                ? ` (using pack ${overview.pack.version})`
-                : ''}
-            </p>
-            <EntryTree
-              overview={overview}
-              selection={selection}
-              onSelect={select}
-              bundle={bundle}
-              entryItems={nodes?.entryItems ?? null}
-              sharedItems={nodes?.sharedItems ?? null}
-              namespace={namespace}
-              apply={applyTo}
-              onRemove={(e) => void removeEntry(e)}
-              onDuplicate={(e) => void duplicateEntry(e)}
-            />
+            <div hidden={sidebar.view !== 'files'}>
+              <DraftBar
+                slug={slug}
+                draft={draft}
+                onDiscard={() => void discardDraft()}
+                onQuicksave={quicksave}
+                onSaveVersion={saveVersion}
+                onRestore={restoreVersion}
+              />
+              <FileTree
+                tree={tree}
+                overview={overview}
+                selected={selFile ?? null}
+                onOpen={openPath}
+                onCreate={createInTree}
+                onMove={(from, to) => changePath(from, to)}
+                onDelete={(path) => changePath(path, null)}
+              />
+            </div>
+            <div hidden={sidebar.view !== 'entries'}>
+              <EntryTree
+                overview={overview}
+                selection={selection}
+                onSelect={select}
+                bundle={bundle}
+                entryItems={nodes?.entryItems ?? null}
+                sharedItems={nodes?.sharedItems ?? null}
+                docNode={nodes?.docNode ?? null}
+                namespace={namespace}
+                apply={applyTo}
+                writeFile={writeDocument}
+                onRemove={(e) => void removeEntry(e)}
+                onDuplicate={(e) => void duplicateEntry(e)}
+              />
+            </div>
+            <div hidden={sidebar.view !== 'project'}>
+              <ProjectFacts overview={overview} />
+            </div>
           </div>
         </aside>
         <IdChangeDialog
@@ -730,14 +895,14 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
         <main className="column">
           <header className="toolbar">
             {toolbarMain}
-            {panelOpen ? null : panelToggle}
+            {panelOpen || asText ? null : panelToggle}
           </header>
-          <div className="pane">{editor}</div>
+          <div className={cn('pane', asText && 'pane--text')}>{editor}</div>
         </main>
         <Resizer side="right" label="Resize code panel" onResize={resize('panel')} />
         <aside className="column column--right">
           <header className="toolbar">{panelOpen ? panelToggle : null}</header>
-          {open ? (
+          {open && !asText ? (
             <CodePanel
               key={open.path}
               text={open.state.text}

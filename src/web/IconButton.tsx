@@ -18,8 +18,12 @@ import {
 export function IconButton({
   label,
   disabled,
+  tooltipSide,
   ...props
-}: Omit<ComponentProps<typeof Button>, 'aria-label' | 'title'> & { label: string }) {
+}: Omit<ComponentProps<typeof Button>, 'aria-label' | 'title'> & {
+  label: string;
+  tooltipSide?: ComponentProps<typeof TooltipContent>['side'];
+}) {
   const button = <Button aria-label={label} data-tooltip={label} disabled={disabled} {...props} />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -33,7 +37,7 @@ export function IconButton({
             button
           )}
         </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
+        <TooltipContent side={tooltipSide}>{label}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

@@ -96,6 +96,7 @@
   --text-heading: var(--p-text-lg);
   --text-title: var(--p-text-xl);
 
+  --layout-rail-width: 3rem;
   --layout-sidebar-width: 18rem;
   --layout-panel-width: 34rem;
   --layout-panel-min-width: 14rem;

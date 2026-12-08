@@ -13,6 +13,7 @@ import type {
   VersionInfo,
   RefTarget,
   ResolvedProject,
+  FileNode,
 } from '@shared/types';
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -66,6 +67,21 @@ export const api = {
     call<DraftState>(`/api/projects/${slug}/versions/${id}/restore`, post({})),
   deleteFile: (slug: string, path: string) =>
     call<{ trashed: string }>(`/api/projects/${slug}/file?${q(path)}`, { method: 'DELETE' }),
+  tree: (slug: string) => call<FileNode[]>(`/api/projects/${slug}/tree`),
+  createPath: (slug: string, type: 'file' | 'folder', path: string, text = '') =>
+    call<{ path: string }>(`/api/projects/${slug}/tree`, post({ type, path, text })),
+  movePath: (slug: string, from: string, to: string) =>
+    call<{ path: string }>(`/api/projects/${slug}/tree/move`, post({ from, to })),
+  trashPath: (slug: string, path: string) =>
+    call<{ trashed: string }>(`/api/projects/${slug}/tree?${q(path)}`, { method: 'DELETE' }),
+  fileText: (slug: string, path: string) =>
+    call<{ text: string }>(`/api/projects/${slug}/text?${q(path)}`),
+  saveFileText: (slug: string, path: string, text: string) =>
+    call<{ text: string }>(`/api/projects/${slug}/text?${q(path)}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    }),
   saveText: (slug: string, path: string, text: string) =>
     call<FileState>(`/api/projects/${slug}/file?${q(path)}`, {
       method: 'PUT',

@@ -1,0 +1,61 @@
+import { Box, Files, PanelLeft, Shapes, SlidersHorizontal } from 'lucide-react';
+import { IconButton } from './IconButton';
+
+export const SIDEBAR_VIEWS = ['files', 'entries', 'project'] as const;
+export type SidebarView = (typeof SIDEBAR_VIEWS)[number];
+
+const VIEWS = {
+  files: { label: 'Files', Icon: Files },
+  entries: { label: 'Entries', Icon: Shapes },
+  project: { label: 'Project settings', Icon: SlidersHorizontal },
+} as const;
+
+/** The narrow bar at the window's left edge: what the sidebar shows, and app-wide controls. */
+export function Rail(props: {
+  view: SidebarView;
+  open: boolean;
+  /** Marks the Files item, since the save controls live in that view. */
+  unsaved: boolean;
+  onBack(): void;
+  onToggle(): void;
+  onView(view: SidebarView): void;
+  /** Sits at the bottom of the rail. */
+  children: React.ReactNode;
+}) {
+  return (
+    <nav className="rail" aria-label="Main">
+      <IconButton size="icon" label="Back to projects" tooltipSide="right" onClick={props.onBack}>
+        <Box />
+      </IconButton>
+      <IconButton
+        variant="ghost"
+        size="icon"
+        label={props.open ? 'Hide sidebar' : 'Show sidebar'}
+        tooltipSide="right"
+        onClick={props.onToggle}
+      >
+        <PanelLeft />
+      </IconButton>
+      {SIDEBAR_VIEWS.map((view) => {
+        const { label, Icon } = VIEWS[view];
+        const dot = view === 'files' && props.unsaved;
+        return (
+          <span key={view} className="rail-item">
+            <IconButton
+              variant="ghost"
+              size="icon"
+              label={dot ? `${label} (unsaved changes)` : label}
+              tooltipSide="right"
+              aria-pressed={props.open && props.view === view}
+              onClick={() => props.onView(view)}
+            >
+              <Icon />
+            </IconButton>
+            {dot ? <span className="rail-dot" aria-hidden /> : null}
+          </span>
+        );
+      })}
+      <div className="rail-end">{props.children}</div>
+    </nav>
+  );
+}

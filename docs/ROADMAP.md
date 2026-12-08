@@ -130,6 +130,15 @@ Examples, Style guide, AGENTS.md, manifest, CHANGELOG) and comparing the app. So
       kind; matching groups open while it is set; Escape or the clear button restores the tree
 - [x] Warn about an id declared in two files: the validation panel shows the pack resolver's
       `duplicate-entry` problem with each file, since DSDS-04 only checks one document
+- [x] Left rail: Files, Entries and Project settings views of the sidebar, collapsible sidebar,
+      preferences at the bottom; documents and the draft/version controls live under Files
+- [x] Files view as a folder tree of the documentation folder: create, edit, rename, move and delete
+      files and folders; other text files open as text (`src/server/projects/files.ts`,
+      `tests/files.test.ts`; ADR 0009)
+- [x] New entry: editable id and a "Save to" choice (an existing list, or a new file holding one entry
+      or a list); fixes new entries landing in an entry file and JSON copies named `.yaml`
+- [ ] Moving, renaming or deleting a file updates the relative paths that point at it (`rel: file`
+      refs, `source` hrefs)
 - [ ] Open/closed state of tree groups remembered per project
 - [ ] Quick-open palette (Ctrl+K) to jump to any entry by id or name
 - [ ] Tokens without an entry: list the token files' tokens that no entry documents (linked folders)
