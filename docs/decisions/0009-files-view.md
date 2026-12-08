@@ -19,8 +19,14 @@ went into the first of them by path.
   file gets a new file beside the others, anything else the base document (the list holding the system
   entry). If the base lists its entry files (`rel: file`), a new one is added to that list.
 
+- **Paths follow the files.** After a move, a relative path that led to something is rewritten so it
+  still does, by replacing only its own characters (comments, quoting and layout stay). The fields
+  that hold paths are read from the pack schema; `sourceFiles` paths start from `sourceRoot`, as in
+  DSDS-11. A delete removes `rel: file` refs to the deleted document, which only said "read this
+  too"; any other path says something about its entry, so it is kept and reported.
+
 ## Consequences
 
 Versions (ADR 0006) already cover every file, so tree changes can be restored; empty folders are not
-part of a version. Relative paths that point at a moved or deleted file are not rewritten yet: the
-validator reports the broken ones it checks.
+part of a version. Links inside Markdown text and paths in files that are not DSDS documents (a token
+file referring to another) are not rewritten.

@@ -137,8 +137,10 @@ Examples, Style guide, AGENTS.md, manifest, CHANGELOG) and comparing the app. So
       `tests/files.test.ts`; ADR 0009)
 - [x] New entry: editable id and a "Save to" choice (an existing list, or a new file holding one entry
       or a list); fixes new entries landing in an entry file and JSON copies named `.yaml`
-- [ ] Moving, renaming or deleting a file updates the relative paths that point at it (`rel: file`
-      refs, `source` hrefs)
+- [x] Moving or renaming a file rewrites the relative paths that lead to it or from it; deleting a
+      document drops its `rel: file` refs and other paths left pointing at nothing are listed
+      (`src/server/projects/paths.ts`, `tests/path-updates.test.ts`; ADR 0009)
+- [ ] The same for links written inside Markdown text (`description`, notes)
 - [ ] Open/closed state of tree groups remembered per project
 - [ ] Quick-open palette (Ctrl+K) to jump to any entry by id or name
 - [ ] Tokens without an entry: list the token files' tokens that no entry documents (linked folders)

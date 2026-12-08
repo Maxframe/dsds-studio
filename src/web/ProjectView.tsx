@@ -605,8 +605,8 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
   /** Rename, move or delete. Pending text is saved first, so it cannot bring the old file back. */
   const changePath = async (from: string, to: string | null) => {
     await flushYaml();
-    if (to === null) await api.trashPath(slug, from);
-    else await api.movePath(slug, from, to);
+    const changes =
+      to === null ? await api.trashPath(slug, from) : await api.movePath(slug, from, to);
     const hit = selFile === from || selFile?.startsWith(`${from}/`);
     if (hit && selection) {
       setSelected(
@@ -618,7 +618,9 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
       // Keep what is open open, even if it was only the default choice.
       setSelected(selection);
     }
+    if (changes.updated.length > 0) setReload((n) => n + 1);
     await refresh();
+    return changes;
   };
 
   /** Copy an entry next to the original, with a free id and a "(copy)" name, and open the copy. */

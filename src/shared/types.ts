@@ -286,3 +286,11 @@ export interface FileNode {
   type: 'folder' | 'file' | 'link';
   children?: FileNode[];
 }
+
+/** What moving or deleting a file did to the paths written in documents. */
+export interface PathChanges {
+  /** Documents that were rewritten. */
+  updated: string[];
+  /** Paths left pointing at something deleted. */
+  broken?: Array<{ file: string; href: string }>;
+}

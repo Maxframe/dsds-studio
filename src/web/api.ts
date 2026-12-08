@@ -14,6 +14,7 @@ import type {
   RefTarget,
   ResolvedProject,
   FileNode,
+  PathChanges,
 } from '@shared/types';
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -66,14 +67,18 @@ export const api = {
   restoreVersion: (slug: string, id: string) =>
     call<DraftState>(`/api/projects/${slug}/versions/${id}/restore`, post({})),
   deleteFile: (slug: string, path: string) =>
-    call<{ trashed: string }>(`/api/projects/${slug}/file?${q(path)}`, { method: 'DELETE' }),
+    call<{ trashed: string } & PathChanges>(`/api/projects/${slug}/file?${q(path)}`, {
+      method: 'DELETE',
+    }),
   tree: (slug: string) => call<FileNode[]>(`/api/projects/${slug}/tree`),
   createPath: (slug: string, type: 'file' | 'folder', path: string, text = '') =>
     call<{ path: string }>(`/api/projects/${slug}/tree`, post({ type, path, text })),
   movePath: (slug: string, from: string, to: string) =>
-    call<{ path: string }>(`/api/projects/${slug}/tree/move`, post({ from, to })),
+    call<{ path: string } & PathChanges>(`/api/projects/${slug}/tree/move`, post({ from, to })),
   trashPath: (slug: string, path: string) =>
-    call<{ trashed: string }>(`/api/projects/${slug}/tree?${q(path)}`, { method: 'DELETE' }),
+    call<{ trashed: string } & PathChanges>(`/api/projects/${slug}/tree?${q(path)}`, {
+      method: 'DELETE',
+    }),
   fileText: (slug: string, path: string) =>
     call<{ text: string }>(`/api/projects/${slug}/text?${q(path)}`),
   saveFileText: (slug: string, path: string, text: string) =>

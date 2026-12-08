@@ -18,6 +18,7 @@ import {
 } from './projects/files';
 import { listPacks, packForSchemaVersion, PACKS_DIR } from './packs';
 import { diffRevisions } from './projects/diff';
+import { planDelete, planMove } from './projects/paths';
 import { stampChanged } from './projects/stamp';
 import { Project } from './projects/project';
 import { resolvedView } from './projects/resolved';
@@ -287,9 +288,14 @@ export function createApi(workspace: Workspace = new Workspace()): Hono {
   // Remove a whole document file (a standalone entry). Moved to .dsds-trash/, not deleted.
   app.delete('/api/projects/:slug/file', (c) => {
     try {
-      const trashed = workspace.trash(c.req.param('slug'), c.req.query('path') ?? '');
-      forget(c.req.param('slug'));
-      return c.json({ trashed });
+      const slug = c.req.param('slug');
+      const path = c.req.query('path') ?? '';
+      const dir = workspace.documentPath(slug, path) ? workspace.dirOf(slug) : null;
+      const unlink = dir ? planDelete(dir, path) : null;
+      const trashed = workspace.trash(slug, path);
+      const paths = unlink?.() ?? { updated: [], broken: [] };
+      forget(slug);
+      return c.json({ trashed, ...paths });
     } catch (e) {
       return fail((e as Error).message, /not found/i.test((e as Error).message) ? 404 : 400);
     }
@@ -333,19 +339,29 @@ export function createApi(workspace: Workspace = new Workspace()): Hono {
     const body = (await c.req.json().catch(() => ({}))) as { from?: unknown; to?: unknown };
     const slug = c.req.param('slug');
     return inProject(slug, (dir) => {
+      const from = typeof body.from === 'string' ? body.from : '';
       const to = typeof body.to === 'string' ? body.to : '';
-      movePath(dir, typeof body.from === 'string' ? body.from : '', to);
+      // Checked first: nothing is read or planned for a path that is not in the project.
+      pathInside(dir, from);
+      pathInside(dir, to);
+      const repoint = planMove(dir, from, to);
+      movePath(dir, from, to);
+      const updated = from === to ? [] : repoint();
       forget(slug);
-      return ok({ path: to });
+      return ok({ path: to, updated });
     });
   });
 
   app.delete('/api/projects/:slug/tree', (c) => {
     const slug = c.req.param('slug');
     return inProject(slug, (dir) => {
-      const trashed = trashPath(dir, c.req.query('path') ?? '');
+      const path = c.req.query('path') ?? '';
+      pathInside(dir, path);
+      const unlink = planDelete(dir, path);
+      const trashed = trashPath(dir, path);
+      const paths = unlink();
       forget(slug);
-      return ok({ trashed });
+      return ok({ trashed, ...paths });
     });
   });
 

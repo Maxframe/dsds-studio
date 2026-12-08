@@ -1188,6 +1188,29 @@ describe('files and where new entries go', () => {
     await waitFor(() => expect(existsSync(join(dir(), 'docs'))).toBe(false));
   });
 
+  it('updates paths on a move, says so, and names what a delete leaves pointing at nothing', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    writeFileSync(join(dir(), 'notes.md'), 'x');
+    writeFileSync(
+      join(dir(), 'demo-system.dsds.yaml'),
+      `${read('demo-system.dsds.yaml')}refs:\n  - href: ./notes.md\n    rel: source\n`,
+    );
+    await reopen(user);
+    await showView(user, 'Files');
+
+    await menuAction(user, 'notes.md', 'Rename or move');
+    await fill(user, 'New path for notes.md', 'docs/notes.md');
+    await user.keyboard('{Enter}');
+    await screen.findByText('Updated paths in demo-system.dsds.yaml.');
+    // The open document is read again, so the code panel shows the new path.
+    await waitFor(() => expect(yamlText()).toContain('./docs/notes.md'), { timeout: 5000 });
+
+    await menuAction(user, 'docs/notes.md', 'Delete');
+    await user.click(screen.getByRole('menuitem', { name: 'Confirm delete' }));
+    await screen.findByText('demo-system.dsds.yaml still points at ./docs/notes.md.');
+  });
+
   it('says why a file operation was refused', async () => {
     const user = userEvent.setup();
     await openNewProject(user);

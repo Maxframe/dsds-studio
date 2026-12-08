@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { ChevronRight, File, FilePlus, FileText, Folder, FolderPlus, Link2 } from 'lucide-react';
 import { Button } from '@web/components/ui/button';
 import { cn } from '@web/lib/utils';
-import type { FileNode, ProjectOverview } from '@shared/types';
+import type { FileNode, PathChanges, ProjectOverview } from '@shared/types';
 import { FileMenu } from './FileMenu';
 import { IconButton } from './IconButton';
 import { PathInput } from './PathInput';
+import { PathReport } from './PathReport';
 
 type Editing =
   { type: 'file' | 'folder'; in: string } | { type: 'rename'; path: string; folder: boolean };
@@ -21,17 +22,21 @@ export function FileTree(props: {
   selected: string | null;
   onOpen(path: string): void;
   onCreate(type: 'file' | 'folder', path: string): Promise<void>;
-  onMove(from: string, to: string): Promise<void>;
-  onDelete(path: string): Promise<void>;
+  onMove(from: string, to: string): Promise<PathChanges>;
+  onDelete(path: string): Promise<PathChanges>;
 }) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<Editing | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (work: Promise<void>) => {
+  // What the last move or delete did to paths written in documents.
+  const [changes, setChanges] = useState<PathChanges | null>(null);
+
+  const run = async (work: Promise<PathChanges | void>) => {
     try {
       setError(null);
-      await work;
+      setChanges(null);
+      setChanges((await work) ?? null);
       setEditing(null);
     } catch (e) {
       setError((e as Error).message);
@@ -166,6 +171,7 @@ export function FileTree(props: {
           {error}
         </p>
       ) : null}
+      {changes ? <PathReport changes={changes} /> : null}
       {newInput('')}
       {list(props.tree)}
     </div>
