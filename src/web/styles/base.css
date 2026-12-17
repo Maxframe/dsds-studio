@@ -73,3 +73,25 @@ pre {
 .muted {
   color: var(--color-text-muted);
 }
+
+/* Anything that can be clicked shows it. Disabled controls do not. */
+button,
+summary,
+select,
+label[for],
+a[href],
+[role='button'],
+[role='menuitem'],
+[role='menuitemcheckbox'],
+[role='option'],
+[role='tab'],
+[role='radio'],
+[role='checkbox'],
+[role='combobox'] {
+  cursor: pointer;
+}
+button:disabled,
+[aria-disabled='true'],
+[data-disabled] {
+  cursor: default;
+}
