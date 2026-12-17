@@ -1,7 +1,7 @@
 import { Box, Files, PanelLeft, Shapes, SlidersHorizontal } from 'lucide-react';
 import { IconButton } from './IconButton';
 
-export const SIDEBAR_VIEWS = ['files', 'entries', 'project'] as const;
+export const SIDEBAR_VIEWS = ['project', 'files', 'entries'] as const;
 export type SidebarView = (typeof SIDEBAR_VIEWS)[number];
 
 const VIEWS = {
@@ -14,7 +14,7 @@ const VIEWS = {
 export function Rail(props: {
   view: SidebarView;
   open: boolean;
-  /** Marks the Files item, since the save controls live in that view. */
+  /** Marked on the sidebar toggle while the sidebar, with its save button, is hidden. */
   unsaved: boolean;
   onBack(): void;
   onToggle(): void;
@@ -22,37 +22,40 @@ export function Rail(props: {
   /** Sits at the bottom of the rail. */
   children: React.ReactNode;
 }) {
+  const hidden = !props.open && props.unsaved;
   return (
     <nav className="rail" aria-label="Main">
       <IconButton size="icon" label="Back to projects" tooltipSide="right" onClick={props.onBack}>
         <Box />
       </IconButton>
-      <IconButton
-        variant="ghost"
-        size="icon"
-        label={props.open ? 'Hide sidebar' : 'Show sidebar'}
-        tooltipSide="right"
-        onClick={props.onToggle}
-      >
-        <PanelLeft />
-      </IconButton>
+      <span className="rail-item">
+        <IconButton
+          variant="ghost"
+          size="icon"
+          label={
+            props.open ? 'Hide sidebar' : hidden ? 'Show sidebar (unsaved changes)' : 'Show sidebar'
+          }
+          tooltipSide="right"
+          onClick={props.onToggle}
+        >
+          <PanelLeft />
+        </IconButton>
+        {hidden ? <span className="rail-dot" aria-hidden /> : null}
+      </span>
       {SIDEBAR_VIEWS.map((view) => {
         const { label, Icon } = VIEWS[view];
-        const dot = view === 'files' && props.unsaved;
         return (
-          <span key={view} className="rail-item">
-            <IconButton
-              variant="ghost"
-              size="icon"
-              label={dot ? `${label} (unsaved changes)` : label}
-              tooltipSide="right"
-              aria-pressed={props.open && props.view === view}
-              onClick={() => props.onView(view)}
-            >
-              <Icon />
-            </IconButton>
-            {dot ? <span className="rail-dot" aria-hidden /> : null}
-          </span>
+          <IconButton
+            key={view}
+            variant="ghost"
+            size="icon"
+            label={label}
+            tooltipSide="right"
+            aria-pressed={props.open && props.view === view}
+            onClick={() => props.onView(view)}
+          >
+            <Icon />
+          </IconButton>
         );
       })}
       <div className="rail-end">{props.children}</div>

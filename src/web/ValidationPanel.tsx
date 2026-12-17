@@ -35,11 +35,10 @@ export function ValidationPanel({
           ))}
         </section>
       ) : null}
-      <h2 className="pane-title">
-        Validation · {result.errors} error{result.errors === 1 ? '' : 's'}, {result.warnings}{' '}
-        warning
+      <p>
+        {result.errors} error{result.errors === 1 ? '' : 's'}, {result.warnings} warning
         {result.warnings === 1 ? '' : 's'}
-      </h2>
+      </p>
       <p className="muted">Checked with schema pack {result.packVersion}.</p>
       {result.findings.length === 0 ? <p>All good.</p> : null}
       <FindingList findings={result.findings} onJump={onJump} />

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { History, Tag } from 'lucide-react';
+import { Tag } from 'lucide-react';
 import type { VersionInfo } from '@shared/types';
 import { Button } from '@web/components/ui/button';
 import { Input } from '@web/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@web/components/ui/popover';
+import { Popover, PopoverAnchor, PopoverContent } from '@web/components/ui/popover';
 import { api } from './api';
 import { IconButton } from './IconButton';
 
@@ -22,15 +22,21 @@ type Editing = { id: string; what: 'name' | 'tag' };
 export function HistoryPanel({
   slug,
   refreshKey,
+  open,
+  onOpenChange: setOpen,
+  children,
   onCompare,
   onRestore,
 }: {
   slug: string;
   refreshKey: unknown;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** What the popover is anchored to; it is opened from the save menu. */
+  children: React.ReactNode;
   onCompare(version: VersionInfo): void;
   onRestore(version: VersionInfo): void;
 }) {
-  const [open, setOpen] = useState(false);
   const [versions, setVersions] = useState<VersionInfo[] | null>(null);
   const [showQuick, setShowQuick] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -75,11 +81,7 @@ export function HistoryPanel({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label="History">
-          <History /> History
-        </Button>
-      </PopoverTrigger>
+      <PopoverAnchor asChild>{children}</PopoverAnchor>
       <PopoverContent
         align="start"
         className="grid max-h-96 w-96 max-w-(--radix-popover-content-available-width) gap-2 overflow-x-hidden overflow-y-auto [&>*]:min-w-0"

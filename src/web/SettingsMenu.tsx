@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Info,
+  MoveHorizontal,
+  AlignCenter,
   Monitor,
   Moon,
   MousePointer2,
@@ -18,7 +20,15 @@ import {
   SelectValue,
 } from '@web/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@web/components/ui/toggle-group';
-import { BASES, HELP_MODES, RADII, SCHEMES, type HelpMode, type Settings } from './settings';
+import {
+  BASES,
+  HELP_MODES,
+  RADII,
+  SCHEMES,
+  WIDTHS,
+  type HelpMode,
+  type Settings,
+} from './settings';
 
 const SCHEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 const HELP_ICON = { inline: Text, icon: Info, hover: MousePointer2 } as const;
@@ -32,6 +42,8 @@ const HELP_LABEL: Record<HelpMode, string> = {
   icon: 'Icon',
   hover: 'Hover',
 };
+const WIDTH_ICON = { full: MoveHorizontal, readable: AlignCenter } as const;
+const WIDTH_LABEL = { full: 'Full', readable: 'Readable' } as const;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A single-choice toggle group that ignores the "nothing selected" event Radix sends on re-click. */
@@ -120,6 +132,16 @@ export function SettingsMenu({
             value={settings.radius}
             options={RADII}
             onChange={(radius) => onChange({ radius })}
+          />
+        </Row>
+        <Row label="Content width">
+          <Choice
+            label="Content width"
+            value={settings.width}
+            options={WIDTHS}
+            icons={WIDTH_ICON}
+            labels={WIDTH_LABEL}
+            onChange={(width) => onChange({ width })}
           />
         </Row>
         <Row label="Field help">

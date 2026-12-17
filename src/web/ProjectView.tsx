@@ -1,4 +1,4 @@
-import { Braces } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SchemaBundle, effective, nodeOf, propertyOf, type SchemaNode } from '@shared/schema';
 import { fieldUsage } from '@shared/field-usage';
@@ -28,17 +28,18 @@ import { IdChangeDialog, type IdChange } from './IdChangeDialog';
 import { Successors } from './Successors';
 import { UsedBy } from './UsedBy';
 import { HelpContext, useSettings } from './settings';
-import { ConfirmButton } from './ConfirmButton';
 import { IconButton } from './IconButton';
-import { DraftBar, type SaveInput } from './DraftBar';
+import { SaveControls } from './SaveControls';
+import type { SaveInput } from './SaveVersionDialog';
 import type { RestoreMode } from './RestoreDialog';
-import { EntryTree, removeHint, sameSelection, type Selection } from './EntryTree';
+import { EntryTree, sameSelection, type Selection } from './EntryTree';
 import { ValidationPanel } from './ValidationPanel';
 import { FileTree } from './FileTree';
 import { ProjectFacts } from './ProjectFacts';
 import { Rail, SIDEBAR_VIEWS, type SidebarView } from './Rail';
 import { Resizer } from './Resizer';
 import { CodePanel } from './CodePanel';
+import { CodeControls, type CodePlacement } from './CodeControls';
 import { useYamlAutosave } from './useYamlAutosave';
 import { FormProvider, type FormContext } from './form/context';
 import { SchemaField } from './form/SchemaField';
@@ -77,6 +78,16 @@ function loadPanelOpen(): boolean {
     return localStorage.getItem(PANEL_KEY) !== 'false';
   } catch {
     return true;
+  }
+}
+
+const PLACEMENT_KEY = 'dsds-studio.code-placement';
+
+function loadPlacement(): CodePlacement {
+  try {
+    return localStorage.getItem(PLACEMENT_KEY) === 'main' ? 'main' : 'aside';
+  } catch {
+    return 'aside';
   }
 }
 
@@ -139,25 +150,43 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
     }
   };
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen);
-  // The toggle sits at the window's right edge in both states: in the code panel's toolbar while it
-  // is open, in the form's toolbar once it is collapsed. It is a different element then, so focus
-  // is moved to it after a click, and the keyboard user stays on the control.
-  const refocusToggle = useRef(false);
-  useEffect(() => {
-    if (!refocusToggle.current) return;
-    refocusToggle.current = false;
-    document.getElementById('panel-toggle')?.focus();
-  }, [panelOpen]);
+  const [placement, setPlacement] = useState(loadPlacement);
+  const [validationOpen, setValidationOpen] = useState(false);
+  // The two buttons sit at the window's right edge: in the right panel's toolbar while it is open,
+  // in the main toolbar when it is not. They are different elements then, so focus follows the click.
+  const refocus = useRef<string | null>(null);
+  const rememberPanel = (open: boolean) => {
+    setPanelOpen(open);
+    try {
+      localStorage.setItem(PANEL_KEY, String(open));
+    } catch {
+      /* per-viewer convenience only */
+    }
+  };
   const togglePanel = () => {
-    refocusToggle.current = true;
-    setPanelOpen((open) => {
-      try {
-        localStorage.setItem(PANEL_KEY, String(!open));
-      } catch {
-        /* per-viewer convenience only */
-      }
-      return !open;
-    });
+    refocus.current = 'panel-toggle';
+    // The right panel shows one thing at a time: the code button takes it back from validation.
+    if (validationOpen && placement === 'aside') {
+      setValidationOpen(false);
+      rememberPanel(true);
+    } else rememberPanel(!panelOpen);
+  };
+  const toggleValidation = () => {
+    refocus.current = 'validation-toggle';
+    if (validationOpen) {
+      setValidationOpen(false);
+      if (placement === 'aside') rememberPanel(false);
+    } else setValidationOpen(true);
+  };
+  const choosePlacement = (next: CodePlacement) => {
+    setPlacement(next);
+    setValidationOpen(false);
+    rememberPanel(true);
+    try {
+      localStorage.setItem(PLACEMENT_KEY, next);
+    } catch {
+      /* per-viewer convenience only */
+    }
   };
   const resize = (key: keyof Widths) => (px: number) =>
     setWidths((cur) => {
@@ -217,6 +246,13 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
   const selFile = selection?.file;
 
   const asText = selection?.type === 'text';
+  const codeAside = panelOpen && placement === 'aside' && !asText;
+  const rightOpen = codeAside || validationOpen;
+  useEffect(() => {
+    if (!refocus.current) return;
+    document.getElementById(refocus.current)?.focus();
+    refocus.current = null;
+  }, [rightOpen]);
   useEffect(() => {
     if (!selFile) return;
     if (asText) {
@@ -697,6 +733,7 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
   if (!overview) return <p className="muted pane">Loading…</p>;
 
   let toolbarMain: React.ReactNode = null;
+  let codeInMainShown = false;
   let editor: React.ReactNode = <p className="muted">Select an entry.</p>;
   if (!overview.pack) {
     editor = (
@@ -707,7 +744,7 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
     );
   } else if (selection?.type === 'text') {
     toolbarMain = (
-      <h1 className="toolbar-heading" title={selection.file}>
+      <h1 className="toolbar-title" title={selection.file}>
         {selection.file}
       </h1>
     );
@@ -734,6 +771,8 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
         ? nodes.sharedItems
         : nodes.entryItems;
     const showDocument = selection.type === 'document' && isBaseFile;
+    const codeInMain = panelOpen && placement === 'main';
+    codeInMainShown = codeInMain;
     const pointer = selection.type === 'entry' ? selection.pointer : '';
     const node = showDocument ? nodes.docNode : entryNode;
     const current = showDocument ? value : getAtPointer(value, pointer);
@@ -747,20 +786,23 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
     );
     toolbarMain = (
       <>
-        <h1 className="toolbar-heading" title={title}>
+        <h1 className="toolbar-title" title={title}>
           {title}
         </h1>
-        {summary ? (
-          <ConfirmButton
-            label="Remove entry"
-            confirmLabel="Remove"
-            hint={removeHint(summary)}
-            onConfirm={() => void removeEntry(summary)}
-          />
-        ) : null}
       </>
     );
-    editor = (
+    editor = codeInMain ? (
+      <CodePanel
+        key={open.path}
+        text={open.state.text}
+        highlightPointer={yamlFocus}
+        targets={targets}
+        onEdit={onYamlEdit}
+        onCursorPointer={onYamlCursor}
+        onBlur={() => void flushYaml()}
+        status={yaml.status}
+      />
+    ) : (
       <FormProvider value={ctx}>
         {summary && resolved?.entries[summary.id]?.succession ? (
           <Successors
@@ -799,18 +841,28 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
     );
   }
 
-  const panelToggle = (
-    <IconButton
-      id="panel-toggle"
-      variant="ghost"
-      size="icon"
-      className="ml-auto"
-      label={panelOpen ? 'Hide code panel' : 'Show code panel'}
-      aria-pressed={panelOpen}
-      onClick={togglePanel}
-    >
-      <Braces />
-    </IconButton>
+  const toolbarActions = (
+    <div className="ml-auto flex items-center gap-1">
+      {asText ? null : (
+        <CodeControls
+          id="panel-toggle"
+          open={panelOpen && !(validationOpen && placement === 'aside')}
+          placement={placement}
+          onToggle={togglePanel}
+          onPlacement={choosePlacement}
+        />
+      )}
+      <IconButton
+        variant={validationOpen ? 'secondary' : 'outline'}
+        size="icon"
+        id="validation-toggle"
+        label={validationOpen ? 'Hide validation' : 'Show validation'}
+        aria-pressed={validationOpen}
+        onClick={toggleValidation}
+      >
+        <ShieldCheck />
+      </IconButton>
+    </div>
   );
 
   return (
@@ -818,8 +870,7 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
       <div
         className={cn(
           'project-shell',
-          // A text file fills the middle column, so there is nothing to show beside it.
-          (!panelOpen || asText) && 'project-shell--no-panel',
+          !rightOpen && 'project-shell--no-panel',
           !sidebar.open && 'project-shell--no-sidebar',
         )}
         style={
@@ -844,18 +895,18 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
             <strong className="toolbar-title" title={slug}>
               {overview.title ?? slug}
             </strong>
+            <SaveControls
+              slug={slug}
+              draft={draft}
+              onDiscard={() => void discardDraft()}
+              onQuicksave={quicksave}
+              onSaveVersion={saveVersion}
+              onRestore={restoreVersion}
+            />
           </header>
           {/* All views stay mounted, so each keeps its own state while another is shown. */}
           <div className="pane">
             <div hidden={sidebar.view !== 'files'}>
-              <DraftBar
-                slug={slug}
-                draft={draft}
-                onDiscard={() => void discardDraft()}
-                onQuicksave={quicksave}
-                onSaveVersion={saveVersion}
-                onRestore={restoreVersion}
-              />
               <FileTree
                 tree={tree}
                 overview={overview}
@@ -897,14 +948,21 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
         <main className="column">
           <header className="toolbar">
             {toolbarMain}
-            {panelOpen || asText ? null : panelToggle}
+            {rightOpen ? null : toolbarActions}
           </header>
-          <div className={cn('pane', asText && 'pane--text')}>{editor}</div>
+          <div className={cn('pane', (asText || codeInMainShown) && 'pane--text')}>{editor}</div>
         </main>
         <Resizer side="right" label="Resize code panel" onResize={resize('panel')} />
         <aside className="column column--right">
-          <header className="toolbar">{panelOpen ? panelToggle : null}</header>
-          {open && !asText ? (
+          <header className="toolbar">
+            {rightOpen ? (
+              <>
+                <h2 className="toolbar-title">{validationOpen ? 'Validation' : 'Code'}</h2>
+                {toolbarActions}
+              </>
+            ) : null}
+          </header>
+          {codeAside && !validationOpen && open ? (
             <CodePanel
               key={open.path}
               text={open.state.text}
@@ -915,17 +973,17 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
               onBlur={() => void flushYaml()}
               status={yaml.status}
             />
-          ) : (
-            <div className="code-panel" />
-          )}
-          <div className="validation-panel">
-            <ValidationPanel
-              result={validation}
-              onJump={jump}
-              duplicates={overview?.duplicates}
-              onOpen={(entry) => goToPointer(entry, '')}
-            />
-          </div>
+          ) : null}
+          {validationOpen ? (
+            <div className="validation-panel validation-panel--alone">
+              <ValidationPanel
+                result={validation}
+                onJump={jump}
+                duplicates={overview?.duplicates}
+                onOpen={(entry) => goToPointer(entry, '')}
+              />
+            </div>
+          ) : null}
         </aside>
       </div>
     </HelpContext.Provider>

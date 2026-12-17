@@ -131,7 +131,9 @@ Examples, Style guide, AGENTS.md, manifest, CHANGELOG) and comparing the app. So
 - [x] Warn about an id declared in two files: the validation panel shows the pack resolver's
       `duplicate-entry` problem with each file, since DSDS-04 only checks one document
 - [x] Left rail: Files, Entries and Project settings views of the sidebar, collapsible sidebar,
-      preferences at the bottom; documents and the draft/version controls live under Files
+      preferences at the bottom; documents live under Files
+- [x] Saving and history in the sidebar header: a split button (quicksave; menu with named version,
+      review and discard) and a history button, available in every view
 - [x] Files view as a folder tree of the documentation folder: create, edit, rename, move and delete
       files and folders; other text files open as text (`src/server/projects/files.ts`,
       `tests/files.test.ts`; ADR 0009)

@@ -112,6 +112,12 @@ async function openRefsProject(user: ReturnType<typeof userEvent.setup>) {
 const showView = (user: ReturnType<typeof userEvent.setup>, name: 'Files' | 'Entries') =>
   user.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
 
+/** Pick an action from the menu half of the save button. */
+async function saveMenu(user: ReturnType<typeof userEvent.setup>, item: string) {
+  await user.click(await screen.findByRole('button', { name: 'More save actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 const yamlText = () => document.querySelector('.cm-content')?.textContent ?? '';
 
 describe('app', () => {
@@ -131,6 +137,7 @@ describe('app', () => {
       },
     );
     expect(screen.getAllByText('description', { selector: 'label' }).length).toBeGreaterThan(0);
+    await showValidation(userEvent.setup());
     expect(screen.getByText(/0 errors, 0 warnings/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New entry' })).toBeTruthy();
     expect(errors).not.toHaveBeenCalled();
@@ -141,12 +148,14 @@ describe('app', () => {
     await openNewProject(user);
     expect(await screen.findByRole('button', { name: 'New entry' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Base' })).toBeNull();
-    // Text queries also see hidden views, so check that it sits in one.
-    expect((await screen.findByText('No unsaved changes')).closest('[hidden]')).toBeTruthy();
+    // Saving and history sit in the sidebar's header, so they are there in every view.
+    expect((await screen.findByText('No unsaved changes')).closest('header')).toBeTruthy();
 
     await showView(user, 'Files');
     await screen.findByRole('button', { name: 'demo-system.dsds.yaml' });
-    expect(await screen.findByText('No unsaved changes')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'More save actions' }).closest('header'),
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'New entry' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Project settings' }));
@@ -177,6 +186,7 @@ describe('app', () => {
     );
     const text = readFileSync(join(ws.root, 'demo-system', 'demo-system.dsds.yaml'), 'utf8');
     expect(text).toMatch(/platforms:\s*\[?\s*react-native,\s*ios/);
+    await showValidation(userEvent.setup());
     expect(await screen.findByText(/0 errors/)).toBeTruthy();
   });
 
@@ -226,6 +236,8 @@ describe('app', () => {
     await user.click(screen.getByRole('radio', { name: 'Corner radius: large' }));
     await choose(user, screen.getByRole('combobox', { name: 'Theme' }), 'Stone');
     await user.click(screen.getByRole('radio', { name: 'Field help: icon' }));
+    await user.click(screen.getByRole('radio', { name: 'Content width: readable' }));
+    expect(root.getAttribute('data-width')).toBe('readable');
     expect(root.getAttribute('data-help')).toBe('icon');
     expect(root.getAttribute('data-theme')).toBe('dark');
     expect(root.getAttribute('data-radius')).toBe('large');
@@ -235,11 +247,12 @@ describe('app', () => {
       base: 'stone',
       radius: 'large',
       help: 'icon',
+      width: 'readable',
     });
     await user.click(screen.getByRole('radio', { name: 'Color scheme: system' }));
     expect(root.hasAttribute('data-theme')).toBe(false);
     localStorage.clear();
-    for (const a of ['data-theme', 'data-base', 'data-radius', 'data-help'])
+    for (const a of ['data-theme', 'data-base', 'data-radius', 'data-help', 'data-width'])
       root.removeAttribute(a);
   });
 
@@ -254,9 +267,9 @@ describe('app', () => {
     await user.type(name, 'Renamed');
     await user.tab();
     expect(await screen.findByText('Draft: 1 file changed', {}, { timeout: 5000 })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await saveMenu(user, 'Discard changes');
     expect(screen.getByText(/A copy of the changes is kept in the history/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Confirm discard' }));
     expect(await screen.findByText('No unsaved changes', {}, { timeout: 5000 })).toBeTruthy();
     // The form shows the file as it was in the last version.
     await waitFor(() =>
@@ -285,6 +298,22 @@ describe('app', () => {
       .flatMap((m) => m.tags)
       .join('\n');
 
+  it('marks unsaved changes on the sidebar toggle while the save button is hidden', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await user.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+    expect(screen.getByRole('button', { name: 'Show sidebar' })).toBeTruthy();
+    const name = document.getElementById('/entries/0/name') as HTMLElement;
+    await user.clear(name);
+    await user.type(name, 'Hidden edit');
+    await user.tab();
+    await screen.findByRole(
+      'button',
+      { name: 'Show sidebar (unsaved changes)' },
+      { timeout: 5000 },
+    );
+  });
+
   it('quicksaves the draft from the button and from Ctrl+S', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
@@ -308,7 +337,7 @@ describe('app', () => {
     await openNewProject(user);
     await showView(user, 'Files');
     await editName(user, 'One');
-    await user.click(screen.getByRole('button', { name: 'Save version…' }));
+    await saveMenu(user, 'Save version…');
     await user.type(screen.getByLabelText('Version label'), 'First release');
     await user.type(screen.getByLabelText(/^Tag/), 'not a tag');
     await user.click(screen.getByRole('button', { name: 'Save version' }));
@@ -330,7 +359,7 @@ describe('app', () => {
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
-    await user.click(screen.getByRole('button', { name: 'History' }));
+    await openHistory(user);
     // Named versions show; the quicksave is folded away until asked for.
     expect(await screen.findByText('Initial version')).toBeTruthy();
     expect(screen.queryByText(/^Quicksave \d/)).toBeNull();
@@ -358,7 +387,7 @@ describe('app', () => {
     await openNewProject(user);
     await showView(user, 'Files');
     await editName(user, 'Reviewed');
-    await user.click(screen.getByRole('button', { name: 'Review changes' }));
+    await saveMenu(user, 'Review changes');
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Changes since the last version')).toBeTruthy();
     expect(dialog.querySelector('strong')?.textContent).toBe('Reviewed'); // the entry's name
@@ -371,7 +400,7 @@ describe('app', () => {
     // After saving, the same change is found by comparing the first version from the history.
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
-    await user.click(screen.getByRole('button', { name: 'History' }));
+    await openHistory(user);
     await user.click(await screen.findByRole('button', { name: 'Compare Initial version' }));
     const again = await screen.findByRole('dialog');
     expect(await within(again).findByText('Changes since Initial version')).toBeTruthy();
@@ -385,7 +414,7 @@ describe('app', () => {
     await editName(user, 'Temp');
     await editName(user, 'Demo System');
     // Back to the saved content: the draft still lists the file, but the comparison finds nothing.
-    await user.click(screen.getByRole('button', { name: 'Review changes' }));
+    await saveMenu(user, 'Review changes');
     expect(
       await within(await screen.findByRole('dialog')).findByText('No differences.'),
     ).toBeTruthy();
@@ -398,7 +427,7 @@ describe('app', () => {
     await editName(user, 'One');
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
-    await user.click(screen.getByRole('button', { name: 'History' }));
+    await openHistory(user);
     // The newest version has nothing to restore; an older one does.
     expect(screen.queryByRole('button', { name: /^Restore Quicksave/ })).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Restore Initial version' }));
@@ -427,7 +456,7 @@ describe('app', () => {
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
     await editName(user, 'Unsaved');
     const open = async () => {
-      await user.click(screen.getByRole('button', { name: 'History' }));
+      await openHistory(user);
       await user.click(await screen.findByRole('button', { name: 'Restore Initial version' }));
       return screen.findByRole('dialog');
     };
@@ -457,7 +486,7 @@ describe('app', () => {
     await user.click(screen.getByRole('button', { name: 'Quicksave' }));
     await screen.findByText('No unsaved changes', {}, { timeout: 5000 });
     await editName(user, 'Unsaved');
-    await user.click(screen.getByRole('button', { name: 'History' }));
+    await openHistory(user);
     await user.click(await screen.findByRole('button', { name: 'Restore Initial version' }));
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', {
@@ -482,7 +511,7 @@ describe('app', () => {
     await showView(user, 'Files');
     const base = join(ws.root, 'demo-system', 'demo-system.dsds.yaml');
     await editName(user, 'One');
-    await user.click(screen.getByRole('button', { name: 'Save version…' }));
+    await saveMenu(user, 'Save version…');
     const stamp = screen.getByRole('checkbox', { name: /Stamp changed entries/ });
     expect(stamp.getAttribute('aria-checked')).toBe('true');
     await user.type(screen.getByLabelText('Version label'), 'Stamped');
@@ -497,7 +526,7 @@ describe('app', () => {
     });
 
     await editName(user, 'Two');
-    await user.click(screen.getByRole('button', { name: 'Save version…' }));
+    await saveMenu(user, 'Save version…');
     await user.click(screen.getByRole('checkbox', { name: /Stamp changed entries/ }));
     await user.type(screen.getByLabelText('Version label'), 'Plain');
     await user.click(screen.getByRole('button', { name: 'Save version' }));
@@ -505,19 +534,29 @@ describe('app', () => {
     expect(readFileSync(base, 'utf8')).toContain('note: Stamped'); // untouched by the second save
   });
 
+  async function openHistory(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'More save actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'History' }));
+  }
+
+  async function showValidation(user: ReturnType<typeof userEvent.setup>) {
+    const b = screen.queryByRole('button', { name: 'Show validation' });
+    if (b) await user.click(b);
+  }
+
   it('gives every icon button in the project view a name and a hover hint', async () => {
     const user = userEvent.setup();
     await openNewProject(user);
     await addEntry(user, 'component', 'Button');
     await screen.findByRole('button', { name: 'More actions for Button' }, { timeout: 5000 });
-    const toolbar = ['Back to projects', 'Preferences', 'Hide code panel'];
+    const toolbar = ['Back to projects', 'Preferences', 'Hide code', 'Show validation'];
     for (const name of toolbar) expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(iconOnlyButtons().length).toBeGreaterThanOrEqual(8);
     expect(iconButtonsMissingHints()).toEqual([]);
 
     // Overlays are part of the app too: the history popover and the add panel.
     await showView(user, 'Files');
-    await user.click(screen.getByRole('button', { name: 'History' }));
+    await openHistory(user);
     await screen.findByText('Initial version');
     expect(iconButtonsMissingHints()).toEqual([]);
     await user.keyboard('{Escape}');
@@ -550,7 +589,7 @@ describe('app', () => {
       await screen.findByRole('button', { name: 'More actions for Red' }, { timeout: 5000 });
       expect(idsInFile()).toEqual(['demo-system', 'red', 'dark', 'button']);
       // The entry just added is the one that opens, wherever it landed.
-      expect(document.querySelector('.toolbar-heading')?.textContent).toBe('Red');
+      expect(document.querySelector('main .toolbar-title')?.textContent).toBe('Red');
     });
 
     it('puts a copy next to the others of its kind, not at the very end', async () => {
@@ -589,6 +628,7 @@ describe('app', () => {
       await screen.findByRole('button', { name: 'More actions for Q3 summary' }, { timeout: 5000 });
       // Stored with the project's own namespace, so the schema accepts it...
       expect(kindsInFile()).toContain('demo-system.reports');
+      await showValidation(userEvent.setup());
       expect(await screen.findByText(/0 errors/)).toBeTruthy();
       // ...and everywhere the person looks it is just "Reports".
       expect(screen.getByRole('group', { name: 'Reports' })).toBeTruthy();
@@ -627,6 +667,7 @@ describe('app', () => {
       await screen.findByRole('button', { name: 'More actions for Q3 summary' }, { timeout: 5000 });
       expect(kindsInFile()).toContain('acme-design-system.reports');
       expect(kindsInFile()).not.toContain('demo-system.reports');
+      await showValidation(userEvent.setup());
       expect(await screen.findByText(/0 errors/)).toBeTruthy();
     });
 
@@ -725,7 +766,7 @@ entries:
       await user.click(await screen.findByRole('button', { name: 'Old button' }));
       await user.click(within(await panel()).getByRole('button', { name: 'New button' }));
       await waitFor(() =>
-        expect(document.querySelector('.toolbar-heading')?.textContent).toBe('New button'),
+        expect(document.querySelector('main .toolbar-title')?.textContent).toBe('New button'),
       );
     });
 
@@ -745,7 +786,7 @@ entries:
       await open(user);
       await user.click(await screen.findByRole('button', { name: 'New button' }));
       await waitFor(() =>
-        expect(document.querySelector('.toolbar-heading')?.textContent).toBe('New button'),
+        expect(document.querySelector('main .toolbar-title')?.textContent).toBe('New button'),
       );
       expect(screen.queryByRole('region', { name: 'Replaced by' })).toBeNull();
     });
@@ -780,7 +821,7 @@ entries:
       const used = await screen.findByRole('region', { name: 'Used by' }, { timeout: 5000 });
       await user.click(within(used).getByRole('button', { name: /Dialog/ }));
       await waitFor(() =>
-        expect(document.querySelector('.toolbar-heading')?.textContent).toBe('Dialog'),
+        expect(document.querySelector('main .toolbar-title')?.textContent).toBe('Dialog'),
       );
       // The field that holds the pointer is the one in view and highlighted.
       expect(document.getElementById('/entries/2/uses/0/to')).toBeTruthy();
@@ -791,7 +832,7 @@ entries:
       await openRefsProject(user);
       await user.click(await screen.findByRole('button', { name: 'Dialog' }));
       await waitFor(() =>
-        expect(document.querySelector('.toolbar-heading')?.textContent).toBe('Dialog'),
+        expect(document.querySelector('main .toolbar-title')?.textContent).toBe('Dialog'),
       );
       expect(panel()).toBeNull();
     });
@@ -842,6 +883,7 @@ entries:
       const text = readFileSync(baseFile(), 'utf8');
       expect(text).toContain('to: color.primary');
       expect(text).not.toContain('color.action');
+      await showValidation(userEvent.setup());
       expect(await screen.findByText(/0 errors/)).toBeTruthy();
     });
 
@@ -882,7 +924,7 @@ entries:
       await openRefsProject(user);
       await user.click(await screen.findByRole('button', { name: 'Dialog' }));
       await waitFor(() =>
-        expect(document.querySelector('.toolbar-heading')?.textContent).toBe('Dialog'),
+        expect(document.querySelector('main .toolbar-title')?.textContent).toBe('Dialog'),
       );
       await rename(user, '/entries/2/id', 'dialog-box');
       await waitFor(() => expect(readFileSync(baseFile(), 'utf8')).toContain('id: dialog-box'), {
@@ -892,28 +934,52 @@ entries:
     });
   });
 
-  it('collapses and restores the code panel from the toolbar, remembering the choice', async () => {
+  it('toggles the code and the validation, which share the right panel', async () => {
     localStorage.clear();
     const user = userEvent.setup();
     await openNewProject(user);
     const shell = () => document.querySelector('.project-shell') as HTMLElement;
-    const hide = screen.getByRole('button', { name: 'Hide code panel' });
-    expect(hide.getAttribute('aria-pressed')).toBe('true');
-    // Open: the button is in the code panel's toolbar, at the window's right edge.
-    expect(hide.closest('.column--right')).toBeTruthy();
-    await user.click(hide);
-    expect(shell().classList.contains('project-shell--no-panel')).toBe(true);
-    expect(localStorage.getItem('dsds-studio.panel-open')).toBe('false');
-    // Collapsed: the same control is now in the form's toolbar, which has become the right edge, and
-    // it keeps the keyboard focus the click gave it.
-    const show = screen.getByRole('button', { name: 'Show code panel' });
-    expect(show.closest('.column--right')).toBeNull();
-    expect(show.closest('main')).toBeTruthy();
-    expect(document.activeElement).toBe(show);
-    // The editor stays mounted, so its text is still there when the panel comes back.
+    const closed = () => shell().classList.contains('project-shell--no-panel');
+    const inRight = (name: string) =>
+      screen.getByRole('button', { name }).closest('.column--right') !== null;
+
+    // Open: both buttons are in the right panel's toolbar, showing the code.
+    expect(inRight('Hide code')).toBe(true);
+    expect(inRight('Show validation')).toBe(true);
+    expect(closed()).toBe(false);
+
+    // Validation replaces the code in the whole right panel.
+    await user.click(screen.getByRole('button', { name: 'Show validation' }));
+    expect(document.querySelector('.column--right .cm-content')).toBeNull();
+    expect(document.querySelector('.column--right .validation-panel')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show code' })).toBeTruthy();
+
+    // The code button takes the panel back; clicking it again closes the panel.
+    await user.click(screen.getByRole('button', { name: 'Show code' }));
+    expect(document.querySelector('.column--right .cm-content')).toBeTruthy();
     expect(yamlText()).toContain('schemaVersion');
-    await user.click(screen.getByRole('button', { name: 'Show code panel' }));
-    expect(shell().classList.contains('project-shell--no-panel')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Hide code' }));
+    expect(closed()).toBe(true);
+    expect(localStorage.getItem('dsds-studio.panel-open')).toBe('false');
+    // Closed: the buttons moved to the main toolbar, at the same right edge.
+    expect(inRight('Show code')).toBe(false);
+    expect(inRight('Show validation')).toBe(false);
+
+    // Validation opens the panel on its own, and the same button closes it.
+    await user.click(screen.getByRole('button', { name: 'Show validation' }));
+    expect(closed()).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Hide validation' }));
+    expect(closed()).toBe(true);
+
+    // The code can move into the main panel, in place of the form.
+    await user.click(screen.getByRole('button', { name: 'Code options' }));
+    await user.click(
+      await screen.findByRole('menuitemcheckbox', { name: 'Show code beside the form' }),
+    );
+    expect(localStorage.getItem('dsds-studio.code-placement')).toBe('main');
+    expect(closed()).toBe(true);
+    expect(document.querySelector('main .cm-content')).toBeTruthy();
+    expect(document.querySelector('main .pane--text')).toBeTruthy();
     localStorage.clear();
   });
 

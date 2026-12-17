@@ -151,7 +151,7 @@ export function FileTree(props: {
         <h2 className="pane-title">Files</h2>
         <IconButton
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           label="New file"
           onClick={() => start({ type: 'file', in: '' })}
         >
@@ -159,7 +159,7 @@ export function FileTree(props: {
         </IconButton>
         <IconButton
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           label="New folder"
           onClick={() => start({ type: 'folder', in: '' })}
         >
