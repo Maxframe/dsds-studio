@@ -983,6 +983,21 @@ entries:
     localStorage.clear();
   });
 
+  it("groups an entry's fields into titled blocks, each field in exactly one", async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await addEntry(user, 'component', 'Button');
+    await screen.findByRole('region', { name: 'Basics' }, { timeout: 5000 });
+    const titles = [...document.querySelectorAll('main .block')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(titles[0]).toBe('Basics');
+    // Every top-level field of the entry sits inside a block.
+    const top = [...document.querySelectorAll<HTMLElement>('main .object > .block > .field')];
+    expect(top.length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('main .object > .field').length).toBe(0);
+  });
+
   it('adds an entry from a group title, with the kind implied, and opens it', async () => {
     const user = userEvent.setup();
     await openNewProject(user);

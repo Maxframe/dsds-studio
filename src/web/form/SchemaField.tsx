@@ -22,6 +22,7 @@ import {
 import { insertOps, listRanker, sortMoves } from '@shared/order';
 import { buildPointer } from '@shared/pointer';
 import type { ResolvedItem, Succession } from '@shared/types';
+import { BLOCKS, blockOf, type BlockId } from './blocks';
 import { findingsAt, useForm } from './context';
 import { IconButton } from '../IconButton';
 import { RemoveField } from './RemoveField';
@@ -48,6 +49,10 @@ interface FieldProps {
   removable?: boolean;
   /** Keys not to show (the caller edits them elsewhere). */
   hide?: string[];
+  /** The caller already shows this field's name as a heading. */
+  bare?: boolean;
+  /** Group this object's fields into titled blocks (an entry, or the document). */
+  blocks?: boolean;
 }
 
 type Widget =
@@ -92,6 +97,8 @@ export function SchemaField({
   required,
   removable,
   hide,
+  bare,
+  blocks,
 }: FieldProps) {
   const ctx = useForm();
   const eff = effective(ctx.bundle, node, value);
@@ -142,7 +149,7 @@ export function SchemaField({
       break;
     }
     case 'object':
-      body = <ObjectFields eff={eff} value={value} pointer={pointer} hide={hide} />;
+      body = <ObjectFields eff={eff} value={value} pointer={pointer} hide={hide} blocks={blocks} />;
       break;
     case 'list':
       body = <ListField eff={eff} value={value} pointer={pointer} label={label} />;
@@ -161,6 +168,7 @@ export function SchemaField({
       value={value}
       description={brief(eff.description)}
       grouped={grouped}
+      bare={bare}
       error={error}
       inline={widget === 'boolean'}
     >
@@ -177,6 +185,7 @@ function FieldShell(props: {
   value?: unknown;
   description?: string;
   grouped: boolean;
+  bare?: boolean;
   inline?: boolean;
   error: string | null;
   children: React.ReactNode;
@@ -201,12 +210,16 @@ function FieldShell(props: {
     <div className={classes} data-pointer={props.pointer}>
       {props.label ? (
         <div className="field-head">
-          <FieldLabel
-            pointer={props.pointer}
-            label={props.label}
-            required={props.required}
-            help={help}
-          />
+          {props.bare ? (
+            <span />
+          ) : (
+            <FieldLabel
+              pointer={props.pointer}
+              label={props.label}
+              required={props.required}
+              help={help}
+            />
+          )}
           {props.removable ? (
             <RemoveField pointer={props.pointer} label={props.label} value={props.value} />
           ) : null}
@@ -239,11 +252,13 @@ function ObjectFields({
   value,
   pointer,
   hide = [],
+  blocks,
 }: {
   eff: EffectiveSchema;
   value: unknown;
   pointer: string;
   hide?: string[];
+  blocks?: boolean;
 }) {
   const ctx = useForm();
   const obj = (value !== null && typeof value === 'object' ? value : {}) as Record<string, unknown>;
@@ -253,19 +268,44 @@ function ObjectFields({
   const known = new Set(eff.properties.map((p) => p.key));
   const unknown = Object.keys(obj).filter((k) => !known.has(k) && !hide.includes(k));
 
+  const field = (p: (typeof shown)[number], bare = false) => (
+    <SchemaField
+      key={p.key}
+      bare={bare}
+      node={p.node}
+      value={obj[p.key]}
+      pointer={`${pointer}${buildPointer([p.key])}`}
+      label={p.key}
+      required={eff.required.includes(p.key)}
+      removable={!eff.required.includes(p.key)}
+    />
+  );
+  // Blocks keep the schema's own order inside each; an empty block is not drawn.
+  const byBlock = new Map<BlockId, typeof shown>();
+  if (blocks)
+    for (const p of shown) {
+      const e = effective(ctx.bundle, p.node, obj[p.key]);
+      const id = blockOf(e, pickWidget(e, obj[p.key]));
+      byBlock.set(id, [...(byBlock.get(id) ?? []), p]);
+    }
+
   return (
     <div className="object">
-      {shown.map((p) => (
-        <SchemaField
-          key={p.key}
-          node={p.node}
-          value={obj[p.key]}
-          pointer={`${pointer}${buildPointer([p.key])}`}
-          label={p.key}
-          required={eff.required.includes(p.key)}
-          removable={!eff.required.includes(p.key)}
-        />
-      ))}
+      {blocks
+        ? BLOCKS.filter((b) => byBlock.has(b.id)).map((b) => (
+            <section key={b.id} className="block" aria-label={b.title}>
+              <h2 className="pane-title">{b.title}</h2>
+              {byBlock.get(b.id)?.map((p, _i, all) =>
+                // A block that holds just the field it is named after would say it twice.
+                field(
+                  p,
+                  all.length === 1 &&
+                    p.key.replace(/^\$/, '').toLowerCase() === b.title.toLowerCase(),
+                ),
+              )}
+            </section>
+          ))
+        : shown.map((p) => field(p))}
       {unknown.map((k) => (
         <div key={k} className="field" data-pointer={`${pointer}${buildPointer([k])}`}>
           <div className="field-head">

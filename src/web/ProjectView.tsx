@@ -827,6 +827,7 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
               value={current}
               pointer={pointer}
               hide={showDocument ? ['entries', 'shared'] : undefined}
+              blocks
             />
           </div>
         ) : null}
