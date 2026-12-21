@@ -83,4 +83,25 @@ entries:
       expect(JSON.parse(doc.toText()).name).toBe('y');
     });
   });
+
+  describe('removing the last field of a group', () => {
+    const text =
+      'entries:\n  - kind: component\n    id: a\n    metadata:\n      status:\n        status: stable\n';
+
+    it('removes the group left empty, up to the entry', () => {
+      const doc = DsdsDocument.parse(text);
+      doc.removeAt('/entries/0/metadata/status/status');
+      expect(doc.toValue()).toEqual({ entries: [{ kind: 'component', id: 'a' }] });
+    });
+
+    it('keeps a group that still holds something, and the items of a list', () => {
+      const doc = DsdsDocument.parse(text + '      owner: me\n  - {}\n');
+      doc.removeAt('/entries/0/metadata/status');
+      expect(doc.toValue()).toEqual({
+        entries: [{ kind: 'component', id: 'a', metadata: { owner: 'me' } }, {}],
+      });
+      doc.removeAt('/entries/0/metadata/owner');
+      expect(doc.toValue()).toEqual({ entries: [{ kind: 'component', id: 'a' }, {}] });
+    });
+  });
 });

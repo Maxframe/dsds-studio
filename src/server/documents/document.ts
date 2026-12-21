@@ -66,9 +66,27 @@ export class DsdsDocument {
 
   /** Remove the value at a JSON Pointer. Returns whether something was removed. */
   removeAt(pointer: string): boolean {
-    const removed = this.ast.deleteIn(this.path(pointer));
-    if (removed) this.modified = true;
+    const path = this.path(pointer);
+    const removed = this.ast.deleteIn(path);
+    if (removed) {
+      this.modified = true;
+      this.pruneEmptyMaps(path);
+    }
     return removed;
+  }
+
+  /**
+   * A group left with no fields (`metadata: {}`) is the same as no group: a field is in the file
+   * only while it holds something. Items of a list stay, even when empty.
+   */
+  private pruneEmptyMaps(removed: (string | number)[]): void {
+    for (let depth = removed.length - 1; depth >= 1; depth--) {
+      const group = this.ast.getIn(removed.slice(0, depth), true);
+      const holder =
+        depth === 1 ? this.ast.contents : this.ast.getIn(removed.slice(0, depth - 1), true);
+      if (!isMap(group) || group.items.length > 0 || !isMap(holder)) return;
+      this.ast.deleteIn(removed.slice(0, depth));
+    }
   }
 
   /** Append to the sequence at `pointer`. */
