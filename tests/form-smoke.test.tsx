@@ -124,7 +124,10 @@ describe('entry form smoke test (pack examples)', () => {
       const user = userEvent.setup();
       render(<Harness c={c} doc={doc} log={log} />);
 
-      const adds = screen.queryAllByRole('button', { name: /^\+ Add / });
+      // A menu button (add a section of a kind) only opens its menu, and blocks the page while open.
+      const adds = screen
+        .queryAllByRole('button', { name: /^Add / })
+        .filter((b) => !b.hasAttribute('aria-haspopup'));
       for (const button of adds) {
         if (!button.isConnected) continue;
         const before = log.length;

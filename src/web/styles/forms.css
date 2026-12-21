@@ -94,7 +94,6 @@
 .item-card {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: var(--color-bg);
 }
 .list-item-head {
   display: flex;
@@ -131,8 +130,6 @@
 }
 .list-item-body {
   padding: var(--space-md);
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
   border-radius: 0 0 var(--radius-card) var(--radius-card);
 }
 
@@ -198,4 +195,76 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+}
+.block-body--plain {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+/* A field that holds fields of its own (status, reviewed): a titled card inside the block. */
+.block-body .field--group:not(.field--bare) > .object {
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+/* Inputs stay white on a greyed container so they read as fields. */
+.item-card input,
+.item-card textarea,
+.item-card [data-slot='select-trigger'],
+.block-body .field--group:not(.field--bare) > .object input,
+.block-body .field--group:not(.field--bare) > .object textarea,
+.block-body .field--group:not(.field--bare) > .object [data-slot='select-trigger'] {
+  background: var(--color-surface);
+}
+/* The fields of a group sit two to a row; long text, groups and lists take the whole row. */
+.object--grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-md);
+}
+.object--grid > .field--wide,
+.object--grid > :not(.field) {
+  grid-column: 1 / -1;
+}
+.field-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/*
+ * Containers inside a block alternate by depth so the nesting reads at a glance: a card block is
+ * white, so its first containers are grey; a block without a card (sections) starts white. The
+ * next level down flips again, whether it is a list in a list or a group in a group.
+ */
+.block-body:not(.block-body--plain)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object) {
+  background: var(--color-bg);
+}
+.block-body:not(.block-body--plain)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object) {
+  background: var(--color-surface);
+}
+.block-body:not(.block-body--plain)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object) {
+  background: var(--color-bg);
+}
+.block-body--plain :is(.item-card, .block-body .field--group:not(.field--bare) > .object) {
+  background: var(--color-surface);
+}
+.block-body--plain
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object) {
+  background: var(--color-bg);
+}
+.block-body--plain
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object)
+  :is(.item-card, .block-body .field--group:not(.field--bare) > .object) {
+  background: var(--color-surface);
 }

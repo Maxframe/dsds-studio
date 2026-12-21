@@ -21,3 +21,7 @@ export const usePinScope = () => useContext(PinScope);
 export function pinKey(scope: string, pointer: string): string {
   return `${scope}${pointer.replace(/^\/(entries|shared)\/\d+/, '').replace(/\/\d+/g, '')}`;
 }
+
+/** True below an entry's (or the document's) blocks: nested groups follow the same conventions. */
+export const InBlocks = createContext(false);
+export const useInBlocks = () => useContext(InBlocks);

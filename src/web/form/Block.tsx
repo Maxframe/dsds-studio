@@ -20,12 +20,14 @@ export function Block(props: {
   filled: boolean;
   /** A field inside the block has the focus, so it must be visible. */
   working: boolean;
-  /** Sits at the right of the header (the remove button of a block that is one field). */
+  /** Sits at the right of the header, beside Manage (e.g. adding the block's one optional field). */
   action?: React.ReactNode;
   /** Opens the dialog that picks which fields the block shows. */
   onManage?: () => void;
   /** No field is shown, so the body says how to get some. */
   empty?: boolean;
+  /** The block is one list: its items are the blocks' cards, with no card around them. */
+  plain?: boolean;
   children: React.ReactNode;
 }) {
   const key = `${props.scope}/${props.id}`;
@@ -62,7 +64,11 @@ export function Block(props: {
           {props.action}
         </div>
       </div>
-      <div id={bodyId} className="block-body" hidden={!open}>
+      <div
+        id={bodyId}
+        className={props.plain ? 'block-body block-body--plain' : 'block-body'}
+        hidden={!open}
+      >
         {props.empty ? <p className="muted">No fields shown. Use Manage to choose some.</p> : null}
         {props.children}
       </div>

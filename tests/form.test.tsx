@@ -11,7 +11,7 @@ import { FormProvider, type FormContext } from '../src/web/form/context';
 import { SchemaField } from '../src/web/form/SchemaField';
 import './dom-polyfills';
 import { iconButtonsMissingHints, iconOnlyButtons } from './icon-buttons';
-import { choose, optionsOf } from './select';
+import { optionsOf } from './select';
 import { packDir } from './helpers';
 import { HelpContext, type HelpMode } from '../src/web/settings';
 
@@ -29,7 +29,12 @@ const entryItems = propertyOf(
 
 afterEach(cleanup);
 
-function setup(value: unknown, extra: Partial<FormContext> = {}, help: HelpMode = 'inline') {
+function setup(
+  value: unknown,
+  extra: Partial<FormContext> = {},
+  help: HelpMode = 'inline',
+  blocks = false,
+) {
   const apply = vi.fn<(ops: EditOp[]) => Promise<void>>().mockResolvedValue();
   const ctx: FormContext = {
     bundle,
@@ -48,7 +53,7 @@ function setup(value: unknown, extra: Partial<FormContext> = {}, help: HelpMode 
   render(
     <HelpContext.Provider value={help}>
       <FormProvider value={ctx}>
-        <SchemaField node={entryItems} value={value} pointer="/entries/0" />
+        <SchemaField node={entryItems} value={value} pointer="/entries/0" blocks={blocks} />
       </FormProvider>
     </HelpContext.Provider>,
   );
@@ -65,6 +70,26 @@ const component = {
   ],
 };
 
+describe('a status that can be one record or a list of them', () => {
+  const withStatus = (status: unknown) => ({ ...component, metadata: { status } });
+
+  it('turns a single status into a list, keeping it as the first item', async () => {
+    const { apply, user } = setup(withStatus({ status: 'stable' }), {}, 'inline', true);
+    await user.click(screen.getByRole('button', { name: 'Add status' }));
+    const op = apply.mock.calls[0]?.[0][0] as { op: string; pointer: string; value: unknown[] };
+    expect(op).toMatchObject({ op: 'set', pointer: '/entries/0/metadata/status' });
+    expect(op.value).toHaveLength(2);
+    expect(op.value[0]).toEqual({ status: 'stable' });
+  });
+
+  it('adds to a list that is already one, and a list of one stays a list', async () => {
+    const { apply, user } = setup(withStatus([{ status: 'stable' }]), {}, 'inline', true);
+    await user.click(screen.getByRole('button', { name: 'Add status' }));
+    const op = apply.mock.calls[0]?.[0][0] as { op: string; pointer: string; value: unknown };
+    expect(op).toMatchObject({ op: 'append', pointer: '/entries/0/metadata/status' });
+  });
+});
+
 describe('adding a guideline item', () => {
   const empty = {
     ...component,
@@ -75,21 +100,21 @@ describe('adding a guideline item', () => {
 
   it('offers distinct buttons for the two shapes, named after what each holds', () => {
     setup(empty);
-    expect(addButtons()).toEqual(['+ Add statement', '+ Add refs']);
+    expect(addButtons()).toEqual(['Add statement', 'Add refs']);
     // The tooltip says what it means, from the schema.
-    const statement = screen.getByRole('button', { name: '+ Add statement' });
+    const statement = screen.getByRole('button', { name: 'Add statement' });
     expect(statement.getAttribute('title')).toMatch(/usage rule/i);
   });
 
   it('a statement item starts with its level, a pointer item without one', async () => {
     const { apply, user } = setup(empty);
-    await user.click(screen.getByRole('button', { name: '+ Add statement' }));
+    await user.click(screen.getByRole('button', { name: 'Add statement' }));
     const [stated] = apply.mock.calls[0]?.[0] ?? [];
     expect(stated).toMatchObject({ op: 'append', value: { statement: '' } });
     expect(Object.keys((stated as { value: object }).value)).toContain('level');
 
     apply.mockClear();
-    await user.click(screen.getByRole('button', { name: '+ Add refs' }));
+    await user.click(screen.getByRole('button', { name: 'Add refs' }));
     const [pointer] = apply.mock.calls[0]?.[0] ?? [];
     expect((pointer as { value: object }).value).toEqual({ refs: [] });
   });
@@ -101,7 +126,7 @@ describe('adding a step', () => {
       ...component,
       sections: [{ kind: 'steps', for: 'all', items: [{ title: 'First' }] }],
     });
-    await user.click(screen.getByRole('button', { name: '+ Add items' }));
+    await user.click(screen.getByRole('button', { name: 'Add items' }));
     expect(apply.mock.calls[0]?.[0]).toEqual([
       { op: 'append', pointer: '/entries/0/sections/0/items', value: { title: '' } },
     ]);
@@ -121,23 +146,23 @@ describe('adding a pointer to a list of refs', () => {
   };
 
   it('a text link is a plain string, a pointer is an object that says what it is and where', async () => {
-    const link = await added('+ Add text link');
+    const link = await added('Add text link');
     expect(link).toMatchObject({
       op: 'append',
       pointer: expect.stringMatching(/\/refs$/),
       value: '',
     });
     cleanup();
-    const pointer = await added('+ Add pointer');
+    const pointer = await added('Add pointer');
     expect(typeof pointer.value).toBe('object');
     // `rel` is required, and exactly one of `to` / `href`: the pointer starts with both decided.
     expect(Object.keys(pointer.value as object).sort()).toEqual(['rel', 'to']);
   });
 
   it('the two buttons never add the same thing', async () => {
-    const link = await added('+ Add text link');
+    const link = await added('Add text link');
     cleanup();
-    const pointer = await added('+ Add pointer');
+    const pointer = await added('Add pointer');
     expect(pointer.value).not.toEqual(link.value);
   });
 });
@@ -153,18 +178,18 @@ describe('a pointing guideline item must contain a same-as or relates-to pointer
   it('offers the shapes the schema asks for, ahead of the general ones', () => {
     setup(guidelinesWith([]));
     expect(buttons()).toEqual([
-      '+ Add same-as pointer',
-      '+ Add relates-to link',
-      '+ Add text link',
-      '+ Add pointer',
-      '+ Add statement',
-      '+ Add refs',
+      'Add same-as pointer',
+      'Add relates-to link',
+      'Add text link',
+      'Add pointer',
+      'Add statement',
+      'Add refs',
     ]);
   });
 
   it('adds a pointer that already says which kind it is', async () => {
     const { apply, user } = setup(guidelinesWith([]));
-    await user.click(screen.getByRole('button', { name: '+ Add same-as pointer' }));
+    await user.click(screen.getByRole('button', { name: 'Add same-as pointer' }));
     expect(apply.mock.calls[0]?.[0]).toEqual([
       {
         op: 'append',
@@ -173,7 +198,7 @@ describe('a pointing guideline item must contain a same-as or relates-to pointer
       },
     ]);
     apply.mockClear();
-    await user.click(screen.getByRole('button', { name: '+ Add relates-to link' }));
+    await user.click(screen.getByRole('button', { name: 'Add relates-to link' }));
     expect((apply.mock.calls[0]?.[0] ?? [])[0]).toMatchObject({
       value: { rel: 'relates-to', href: '' },
     });
@@ -181,10 +206,10 @@ describe('a pointing guideline item must contain a same-as or relates-to pointer
 
   it('stops offering them once the list holds one', () => {
     setup(guidelinesWith([{ rel: 'same-as', to: 'shared-a11y#touch-target' }]));
-    expect(buttons()).not.toContain('+ Add same-as pointer');
-    expect(buttons()).not.toContain('+ Add relates-to link');
+    expect(buttons()).not.toContain('Add same-as pointer');
+    expect(buttons()).not.toContain('Add relates-to link');
     // The general buttons stay: more pointers can always be added.
-    expect(buttons()).toContain('+ Add pointer');
+    expect(buttons()).toContain('Add pointer');
   });
 });
 
@@ -199,7 +224,8 @@ describe('new items go where the style guide puts them', () => {
         { kind: 'steps', for: 'all', items: [{ title: 'One' }] },
       ]),
     );
-    await choose(user, screen.getByRole('combobox', { name: 'Add sections' }), 'definitions');
+    await user.click(screen.getByRole('button', { name: 'Add section' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'definitions' }));
     // Guidelines, then definitions, then steps: appended, then moved into the middle.
     expect(ops(apply)).toEqual([
       expect.objectContaining({ op: 'append', pointer: '/entries/0/sections' }),
@@ -213,7 +239,8 @@ describe('new items go where the style guide puts them', () => {
         { kind: 'guidelines', for: 'all', items: [{ level: 'must', statement: 'A.' }] },
       ]),
     );
-    await choose(user, screen.getByRole('combobox', { name: 'Add sections' }), 'steps');
+    await user.click(screen.getByRole('button', { name: 'Add section' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'steps' }));
     // Steps come after guidelines: a plain append.
     expect(ops(apply)).toHaveLength(1);
   });
@@ -231,7 +258,7 @@ describe('new items go where the style guide puts them', () => {
         },
       ]),
     );
-    await user.click(screen.getByRole('button', { name: '+ Add statement' }));
+    await user.click(screen.getByRole('button', { name: 'Add statement' }));
     expect(ops(apply)).toHaveLength(1);
   });
 });
@@ -369,7 +396,7 @@ describe('schema-driven form', () => {
 
   it('renders the fields the schema declares for this kind', () => {
     setup(component);
-    for (const label of ['kind', 'id', 'name', 'description', 'sections']) {
+    for (const label of ['Kind', 'ID', 'Name', 'Description', 'Sections']) {
       expect(screen.getAllByText(label, { selector: 'label' }).length).toBeGreaterThan(0);
     }
     expect(screen.getByDisplayValue('Button')).toBeTruthy();
@@ -420,12 +447,12 @@ describe('schema-driven form', () => {
 
   it('lists section kinds from the schema in the add menu and appends the chosen one', async () => {
     const { apply, user } = setup(component);
-    const menu = screen.getByLabelText('Add sections');
-    const kinds = await optionsOf(user, menu);
+    await user.click(screen.getByRole('button', { name: 'Add section' }));
+    const kinds = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
     expect(kinds).toEqual(
       expect.arrayContaining(['guidelines', 'definitions', 'steps', 'section']),
     );
-    await user.click(screen.getByRole('option', { name: 'definitions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'definitions' }));
     const op = apply.mock.calls[0]?.[0][0];
     expect(op).toMatchObject({ op: 'append', pointer: '/entries/0/sections' });
     expect((op as { value: { kind: string } }).value.kind).toBe('definitions');
@@ -924,7 +951,7 @@ describe('schema-driven form', () => {
 
     it('offers project targets after "<dsds:" and inserts the chosen one', async () => {
       const { apply, user } = setup({ ...component, description: '' }, { targets });
-      const box = screen.getByLabelText(/^description/, { selector: 'textarea' });
+      const box = screen.getByLabelText(/^Description/, { selector: 'textarea' });
       await user.click(box);
       await user.type(box, 'Use <dsds:li');
       const list = screen.getByRole('listbox', { name: 'Link targets' });
@@ -944,7 +971,7 @@ describe('schema-driven form', () => {
 
     it('offers targets for a link written with a capitalised scheme', async () => {
       const { user } = setup({ ...component, description: '' }, { targets });
-      const box = screen.getByLabelText(/^description/, { selector: 'textarea' });
+      const box = screen.getByLabelText(/^Description/, { selector: 'textarea' });
       await user.click(box);
       await user.type(box, 'Use <DSDS:li');
       expect(screen.getByRole('listbox', { name: 'Link targets' })).toBeTruthy();
@@ -952,7 +979,7 @@ describe('schema-driven form', () => {
 
     it('stays closed inside an inline code span, and opens again after it', async () => {
       const { user } = setup({ ...component, description: '' }, { targets });
-      const box = screen.getByLabelText(/^description/, { selector: 'textarea' });
+      const box = screen.getByLabelText(/^Description/, { selector: 'textarea' });
       await user.click(box);
       // A span with its closing backtick already there, and the caret inside it.
       await user.type(box, 'Write ``{ArrowLeft}<dsds:li');
@@ -963,7 +990,7 @@ describe('schema-driven form', () => {
 
     it('stays closed inside a fenced code block, and opens again after it', async () => {
       const { user } = setup({ ...component, description: '' }, { targets });
-      const box = screen.getByLabelText(/^description/, { selector: 'textarea' });
+      const box = screen.getByLabelText(/^Description/, { selector: 'textarea' });
       await user.click(box);
       await user.type(box, '```{Enter}<dsds:li');
       expect(screen.queryByRole('listbox')).toBeNull();
@@ -973,7 +1000,7 @@ describe('schema-driven form', () => {
 
     it('stays closed in ordinary text and closes on Escape', async () => {
       const { user } = setup({ ...component, description: '' }, { targets });
-      const box = screen.getByLabelText(/^description/, { selector: 'textarea' });
+      const box = screen.getByLabelText(/^Description/, { selector: 'textarea' });
       await user.click(box);
       await user.type(box, 'no links here');
       expect(screen.queryByRole('listbox')).toBeNull();

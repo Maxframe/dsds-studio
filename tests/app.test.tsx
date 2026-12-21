@@ -142,7 +142,7 @@ describe('app', () => {
         timeout: 5000,
       },
     );
-    expect(screen.getAllByText('description', { selector: 'label' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Description', { selector: 'label' }).length).toBeGreaterThan(0);
     await showValidation(userEvent.setup());
     expect(screen.getByText(/0 errors, 0 warnings/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New entry' })).toBeTruthy();
@@ -1046,11 +1046,11 @@ entries:
 
     await user.click(within(region('Relations')).getByRole('button', { name: 'Manage' }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('checkbox', { name: 'uses' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Uses' }));
     await user.click(within(dialog).getByRole('button', { name: 'Done' }));
     // The field shows, in a block that opened for it, though the document is unchanged.
     expect(toggle('Relations').getAttribute('aria-expanded')).toBe('true');
-    expect(within(region('Relations')).getByText('uses')).toBeTruthy();
+    expect(within(region('Relations')).getByText('Uses')).toBeTruthy();
     expect(JSON.parse(localStorage.getItem('dsds-studio.fields') ?? '{}')).toMatchObject({
       'component/uses': true,
     });
@@ -1060,6 +1060,38 @@ entries:
     expect(JSON.parse(localStorage.getItem('dsds-studio.blocks') ?? '{}')).toMatchObject({
       'component/relations': false,
     });
+  });
+
+  it('offers no Manage where nothing can be chosen, and lists a block that is one group by its fields', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await addEntry(user, 'component', 'Button');
+    await screen.findByRole('region', { name: 'Basics' }, { timeout: 5000 });
+    const region = (name: string) => screen.getByRole('region', { name });
+    // Basics has one optional field: it is added from the header, not managed.
+    expect(within(region('Basics')).queryByRole('button', { name: 'Manage' })).toBeNull();
+    // The field it adds can be hidden again while it is empty.
+    await user.click(within(region('Basics')).getByRole('button', { name: 'Add UUID' }));
+    expect(within(region('Basics')).getByLabelText('UUID')).toBeTruthy();
+    await user.click(within(region('Basics')).getByRole('button', { name: 'Hide UUID' }));
+    expect(within(region('Basics')).queryByLabelText('UUID')).toBeNull();
+    // No block has a remove button: a field is in the file only while it holds something.
+    expect(within(region('Metadata')).queryByRole('button', { name: /^Remove/ })).toBeNull();
+
+    await user.click(within(region('Metadata')).getByRole('button', { name: 'Manage' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('checkbox', { name: 'metadata' })).toBeNull();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Owner' }));
+    await user.click(within(dialog).getAllByRole('checkbox', { name: 'Status' })[0] as HTMLElement);
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    // Plain values come before the groups that hold fields of their own.
+    const labels = [
+      ...region('Metadata').querySelectorAll(':scope .block-body > .field > .object > .field'),
+    ];
+    const groups = labels.map((f) => f.classList.contains('field--group'));
+    expect(groups).toContain(true);
+    expect(groups.indexOf(true)).toBeGreaterThan(groups.lastIndexOf(false));
   });
 
   it('adds an entry from a group title, with the kind implied, and opens it', async () => {

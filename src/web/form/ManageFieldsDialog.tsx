@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@web/components/ui/dialog';
 import { Input } from '@web/components/ui/input';
+import { sentenceCase } from './labels';
 import type { ManageRow } from './manageRows';
 
 const LOCK_HINT = {
@@ -40,7 +41,7 @@ function Rows(props: {
             disabled={!!r.locked}
             onCheckedChange={(v) => props.onToggle(r.key, v === true)}
           />
-          <span>{r.label}</span>
+          <span>{sentenceCase(r.label)}</span>
           {r.locked ? <span className="muted">{LOCK_HINT[r.locked]}</span> : null}
         </label>
         <Rows
@@ -72,8 +73,8 @@ export function ManageFieldsDialog(props: {
         <DialogHeader>
           <DialogTitle>Manage fields: {props.title}</DialogTitle>
           <DialogDescription>
-            Choose which fields this block shows, for every entry of the same kind. Fields that
-            already hold a value stay visible.
+            Choose which fields this block shows, for every entry of the same kind and every item of
+            a list. Fields that already hold a value stay visible.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>

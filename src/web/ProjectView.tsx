@@ -848,16 +848,19 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
           onPlacement={choosePlacement}
         />
       )}
-      <IconButton
-        variant={validationOpen ? 'secondary' : 'outline'}
-        size="icon"
-        id="validation-toggle"
-        label={validationOpen ? 'Hide validation' : 'Show validation'}
-        aria-pressed={validationOpen}
-        onClick={toggleValidation}
-      >
-        <ShieldCheck />
-      </IconButton>
+      <div className="rail-item">
+        <IconButton
+          variant={validationOpen ? 'secondary' : 'outline'}
+          size="icon"
+          id="validation-toggle"
+          label={validationOpen ? 'Hide validation' : 'Show validation'}
+          aria-pressed={validationOpen}
+          onClick={toggleValidation}
+        >
+          <ShieldCheck />
+        </IconButton>
+        {validation && validation.errors > 0 ? <span className="error-dot" aria-hidden /> : null}
+      </div>
     </div>
   );
 

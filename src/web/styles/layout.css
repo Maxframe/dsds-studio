@@ -80,7 +80,8 @@ button[aria-haspopup][aria-expanded='true']:hover {
 }
 /* Unsaved changes: on the save button, or on the sidebar toggle while that button is hidden. */
 .rail-dot,
-.save-dot {
+.save-dot,
+.error-dot {
   position: absolute;
   top: var(--space-xs);
   right: var(--space-xs);
@@ -89,6 +90,9 @@ button[aria-haspopup][aria-expanded='true']:hover {
   border-radius: 50%;
   background: var(--color-warning);
   pointer-events: none;
+}
+.error-dot {
+  background: var(--color-error);
 }
 .project-facts dt {
   font-size: var(--text-small);

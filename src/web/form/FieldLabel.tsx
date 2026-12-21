@@ -7,6 +7,7 @@ import {
   TooltipTrigger,
 } from '@web/components/ui/tooltip';
 import { useHelpMode } from '../settings';
+import { sentenceCase } from './labels';
 
 function HelpTip({ help, delay, children }: { help: string; delay: number; children: ReactNode }) {
   return (
@@ -39,7 +40,7 @@ export function FieldLabel(props: {
       className={mode === 'hover' && help ? 'field-label field-label--help' : 'field-label'}
       htmlFor={props.pointer}
     >
-      {props.label}
+      {sentenceCase(props.label)}
       {props.required ? <span className="field-required"> *</span> : null}
     </label>
   );
@@ -58,7 +59,7 @@ export function FieldLabel(props: {
         <button
           type="button"
           className="field-help-icon"
-          aria-label={`About ${props.label}`}
+          aria-label={`About ${sentenceCase(props.label)}`}
           data-tooltip={help}
         >
           <Info aria-hidden className="size-3.5" />
