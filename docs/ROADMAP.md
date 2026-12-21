@@ -150,6 +150,28 @@ Examples, Style guide, AGENTS.md, manifest, CHANGELOG) and comparing the app. So
 - [ ] Quick-open palette (Ctrl+K) to jump to any entry by id or name
 - [ ] Tokens without an entry: list the token files' tokens that no entry documents (linked folders)
 
+## M3e: Entry form blocks
+
+Visual hierarchy of the entry form (ADR 0010). Blocks come from the schema's structure, never from
+field names (rule 1).
+
+- [x] Group an entry's top-level fields into titled blocks: Basics, Metadata, Content, Relations,
+      Extensions (`src/web/form/blocks.ts`, `Block.tsx`); Basics open by default, blocks without
+      content collapsed, open state remembered per viewer
+- [x] Manage dialog per block: choose which fields show while empty, per viewer, by entry kind and
+      schema path; works for lists and nested groups (`manageRows.ts`, `ManageFieldsDialog.tsx`,
+      `pins.ts`, `tests/manage-rows.test.ts`)
+- [x] Fields exist in the file only when filled: no remove button on blocks; removing a group's last
+      field drops the group (`pruneEmptyMaps` in `document.ts`, `tests/document.test.ts`)
+- [x] Single optional field in a block gets an "Add/Hide" ghost button instead of Manage (UUID)
+- [x] Header actions: "Add section" (kind menu), "Add relation" (field menu), "Add status" for
+      fields that allow one record or a list; a list of one stays a list
+- [x] Nested groups as cards with depth-alternating backgrounds (white and grey), two-column
+      groups, sentence-case labels from the key (`labels.ts`)
+- [x] Notification dot on the validation button while errors exist
+- [ ] Remove the last status item: drop the field instead of leaving `status: []`
+- [ ] Verify in the browser: error dot, Add relation menu, dark mode, third nesting level
+
 ## M4: Import / export / migration
 
 - [ ] Import file / paste / folder / zip
