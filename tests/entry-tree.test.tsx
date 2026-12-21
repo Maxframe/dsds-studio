@@ -33,6 +33,8 @@ const overview = (findings: ProjectOverview['validation'] = {}): ProjectOverview
   title: 'Demo',
   schemaVersion: '0.23.1',
   pack: null,
+  namespace: null,
+  namespaceUses: 0,
   documents: [{ path: 'tokens.dsds.yaml', format: 'yaml', base: true, empty: false }],
   entries: ids.map(entry),
   problems: [],

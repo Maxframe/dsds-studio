@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { kindLabels, normalizeCustom, projectNamespace } from './namespaced';
+import {
+  inferNamespace,
+  kindLabels,
+  normalizeCustom,
+  parseNamespace,
+  projectNamespace,
+} from './namespaced';
 
 // The pack's `common/id` namespaced pattern: lowercase words, at least one dot.
 const PATTERN = '^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$';
@@ -45,26 +51,43 @@ describe('normalizeCustom: what a person types becomes a valid namespaced value'
   });
 });
 
+describe('inferNamespace', () => {
+  it('is the namespace most values use, and null when none is namespaced', () => {
+    expect(inferNamespace(['system', 'acme.a', 'acme.b', 'other.c'])).toBe('acme');
+    expect(inferNamespace(['acme.ui.a', 'acme.ui.b', 'acme.c'])).toBe('acme.ui');
+    expect(inferNamespace(['system', 'component'])).toBeNull();
+  });
+});
+
 describe('projectNamespace', () => {
   it('reuses the namespace the project already uses most', () => {
-    expect(projectNamespace(['system', 'acme.a', 'acme.b', 'other.c'], 'sys-id', 'demo')).toBe(
-      'acme',
-    );
+    expect(projectNamespace(['system', 'acme.a', 'acme.b', 'other.c'], 'demo')).toBe('acme');
   });
 
-  it("otherwise takes the system entry's id: it is in the document and should not change", () => {
-    expect(projectNamespace(['system', 'component'], 'acme-design-system', 'demo')).toBe(
-      'acme-design-system',
-    );
-  });
-
-  it('makes an id valid as a namespace, and skips an empty one', () => {
-    expect(projectNamespace([], 'Acme Design.System', 'demo')).toBe('acme-design-system');
-    expect(projectNamespace([], '', 'My Design System')).toBe('my-design-system');
-    expect(projectNamespace([], undefined, 'demo')).toBe('demo');
+  it("otherwise is the project's own id, made valid as a namespace", () => {
+    expect(projectNamespace(['system', 'component'], 'demo')).toBe('demo');
+    expect(projectNamespace([], 'My Design System')).toBe('my-design-system');
   });
 
   it('falls back to a plain word when nothing usable is left', () => {
-    expect(projectNamespace([], '!!!', '???')).toBe('custom');
+    expect(projectNamespace([], '???')).toBe('custom');
+    expect(projectNamespace([])).toBe('custom');
+  });
+});
+
+describe('parseNamespace: the namespace a person defines for the project', () => {
+  it('turns a name into a lowercase prefix', () => {
+    expect(parseNamespace(' Acme ')).toBe('acme');
+    expect(parseNamespace('Acme Design')).toBe('acme-design');
+  });
+
+  it('keeps dots between parts, so a deeper namespace works', () => {
+    expect(parseNamespace('Acme.UI')).toBe('acme.ui');
+    expect(parseNamespace('acme..ui.')).toBe('acme.ui');
+  });
+
+  it('gives null when nothing usable was typed, which means "use the default"', () => {
+    expect(parseNamespace('')).toBeNull();
+    expect(parseNamespace(' !! ')).toBeNull();
   });
 });

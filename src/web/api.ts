@@ -43,6 +43,12 @@ export const api = {
   unlinkProject: (slug: string) =>
     call<{ unlinked: boolean }>(`/api/projects/${slug}/link`, { method: 'DELETE' }),
   project: (slug: string) => call<ProjectOverview>(`/api/projects/${slug}`),
+  saveSettings: (slug: string, settings: { namespace: string }) =>
+    call<{ namespace: string | null; renamed: number }>(`/api/projects/${slug}/settings`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(settings),
+    }),
   targets: (slug: string) => call<RefTarget[]>(`/api/projects/${slug}/targets`),
   file: (slug: string, path: string) => call<FileState>(`/api/projects/${slug}/file?${q(path)}`),
   applyOps: (slug: string, path: string, ops: EditOp[]) =>

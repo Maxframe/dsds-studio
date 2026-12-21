@@ -35,6 +35,7 @@ import type { RestoreMode } from './RestoreDialog';
 import { EntryTree, sameSelection, type Selection } from './EntryTree';
 import { ValidationPanel } from './ValidationPanel';
 import { FileTree } from './FileTree';
+import { NamespaceSetting } from './NamespaceSetting';
 import { ProjectFacts } from './ProjectFacts';
 import { Rail, SIDEBAR_VIEWS, type SidebarView } from './Rail';
 import { Resizer } from './Resizer';
@@ -309,16 +310,10 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
   const formFocus = focus && focus.source !== 'form' ? focus.pointer : null;
   const yamlFocus = focus && focus.source !== 'yaml' ? focus.pointer : null;
 
-  // New custom kinds get the namespace the project already uses, else its system entry's id.
-  const namespace = useMemo(
-    () =>
-      projectNamespace(
-        (overview?.entries ?? []).flatMap((e) => (e.kind ? [e.kind] : [])),
-        overview?.entries.find((e) => e.kind === 'system')?.id,
-        slug,
-      ),
-    [overview, slug],
-  );
+  // New custom kinds get the namespace the documents already use (or the one defined in the project
+  // settings), else the project's own id.
+  const defaultNamespace = useMemo(() => projectNamespace([], slug), [slug]);
+  const namespace = overview?.namespace ?? defaultNamespace;
 
   // What the resolver works out for an item of the open entry that reuses another (§4), by pointer.
   const reusedAt = useCallback(
@@ -936,6 +931,19 @@ export function ProjectView({ slug, onBack }: { slug: string; onBack(): void }) 
             </div>
             <div hidden={sidebar.view !== 'project'}>
               <ProjectFacts overview={overview} />
+              <NamespaceSetting
+                key={overview.namespace ?? ''}
+                value={overview.namespace}
+                fallback={defaultNamespace}
+                uses={overview.namespaceUses}
+                onSave={async (next) => {
+                  // Values change in the files, so pending text goes first and open files reload.
+                  await flushYaml();
+                  const { renamed } = await api.saveSettings(slug, { namespace: next });
+                  if (renamed > 0) setReload((n) => n + 1);
+                  await refresh();
+                }}
+              />
             </div>
           </div>
         </aside>

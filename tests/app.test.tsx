@@ -109,8 +109,10 @@ async function openRefsProject(user: ReturnType<typeof userEvent.setup>) {
 }
 
 /** Show one of the sidebar views from the rail. */
-const showView = (user: ReturnType<typeof userEvent.setup>, name: 'Files' | 'Entries') =>
-  user.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
+const showView = (
+  user: ReturnType<typeof userEvent.setup>,
+  name: 'Files' | 'Entries' | 'Project settings',
+) => user.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
 
 /** Pick an action from the menu half of the save button. */
 async function saveMenu(user: ReturnType<typeof userEvent.setup>, item: string) {
@@ -653,22 +655,47 @@ describe('app', () => {
       expect(kindsInFile().filter((k) => k === 'demo-system.reports')).toHaveLength(2);
     });
 
-    it('takes the namespace from the system entry id when no custom kind exists yet', async () => {
+    it('uses the namespace defined in the project settings', async () => {
       const user = userEvent.setup();
       await openNewProject(user);
-      // The project is called demo-system, but its system entry has an id of its own.
+      await showView(user, 'Project settings');
+      const field = screen.getByLabelText('Namespace');
+      await user.type(field, 'Northwind UI{Enter}');
+      await waitFor(() => expect((field as HTMLInputElement).value).toBe('northwind-ui'));
+      await showView(user, 'Entries');
+      await addCustom(user, 'Notes', 'Release notes');
+      await screen.findByRole(
+        'button',
+        { name: 'More actions for Release notes' },
+        { timeout: 5000 },
+      );
+      expect(kindsInFile()).toContain('northwind-ui.notes');
+    });
+
+    it('shows the namespace the documents use, and renaming it renames every value', async () => {
+      const user = userEvent.setup();
+      await openNewProject(user);
       writeFileSync(
         baseFile(),
-        readFileSync(baseFile(), 'utf8').replace('id: demo-system', 'id: acme-design-system'),
+        readFileSync(baseFile(), 'utf8') +
+          '  - kind: acme.cards\n    id: cards\n    name: Cards\n    description: x\n' +
+          '  - kind: acme.notes\n    id: notes\n    name: Notes\n    description: x\n',
       );
       await user.click(screen.getByRole('button', { name: 'Back to projects' }));
       await user.click(await screen.findByRole('button', { name: /demo-system/ }));
-      await addCustom(user, 'Reports', 'Q3 summary');
-      await screen.findByRole('button', { name: 'More actions for Q3 summary' }, { timeout: 5000 });
-      expect(kindsInFile()).toContain('acme-design-system.reports');
-      expect(kindsInFile()).not.toContain('demo-system.reports');
-      await showValidation(userEvent.setup());
-      expect(await screen.findByText(/0 errors/)).toBeTruthy();
+      await showView(user, 'Project settings');
+      const field = (await screen.findByLabelText('Namespace')) as HTMLInputElement;
+      await waitFor(() => expect(field.value).toBe('acme'));
+      expect(screen.getByText(/Used by 2 values/)).toBeTruthy();
+
+      await user.clear(field);
+      await user.type(field, 'Northwind{Enter}');
+      await waitFor(() =>
+        expect(kindsInFile()).toEqual(['system', 'northwind.cards', 'northwind.notes']),
+      );
+      await waitFor(() =>
+        expect((screen.getByLabelText('Namespace') as HTMLInputElement).value).toBe('northwind'),
+      );
     });
 
     it('reuses the namespace the project already has', async () => {

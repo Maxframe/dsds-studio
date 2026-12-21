@@ -104,6 +104,9 @@ Examples, Style guide, AGENTS.md, manifest, CHANGELOG) and comparing the app. So
 - [x] Custom kinds take a plain name: the namespace the schema requires (`acme.widget`) is added from
       the project already uses (else the system entry's id) and hidden everywhere (sidebar, kind field, diff). Reported by use
       [Style/schema: `common/id` namespaced pattern]
+- [x] Namespace in Project settings: inferred from the namespaced values the documents use (found through the
+      schema, not by field name), never from the system entry's id. Editing it renames every value that uses
+      it, in every file. Before anything is custom, a defined one is kept in the data folder [ADR 0007]
 - [x] `same-as` target picker offers only items of the same section kind [Processing §4; DSDS-25]
 - [x] Warn before editing an `id` (entry ids that something points at; offers to update the pointers): published ids should not change; show what refers to it and offer
       to change the name instead [Style guide §6; Specification §3.1; CHANGELOG 0.23.0]

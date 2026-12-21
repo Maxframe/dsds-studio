@@ -17,6 +17,9 @@ import {
   trashPath,
 } from './projects/files';
 import { listPacks, packForSchemaVersion, PACKS_DIR } from './packs';
+import { readConfig, writeConfig } from './projects/config';
+import { renameNamespace, usedNamespace } from './projects/namespaces';
+import { parseNamespace } from '@shared/namespaced';
 import { diffRevisions } from './projects/diff';
 import { planDelete, planMove } from './projects/paths';
 import { stampChanged } from './projects/stamp';
@@ -162,11 +165,15 @@ export function createApi(workspace: Workspace = new Workspace()): Hono {
     const validation: Record<string, ValidationResult> = {};
     if (match)
       for (const [file, result] of project.validate(match.pack.version)) validation[file] = result;
+    // What the documents use wins; the one defined in the settings is for a project with no custom values yet.
+    const used = usedNamespace(project);
     return c.json({
       slug: c.req.param('slug'),
       title: project.title(),
       schemaVersion: project.schemaVersion,
       pack: match ? { version: match.pack.version, exact: match.exact } : null,
+      namespace: used.namespace ?? readConfig(dir).namespace,
+      namespaceUses: used.uses,
       documents: project.documents.map((d) => ({
         path: d.path,
         format: d.format,
@@ -178,6 +185,30 @@ export function createApi(workspace: Workspace = new Workspace()): Hono {
       validation,
       duplicates: match ? project.duplicates(match.pack.version) : [],
     });
+  });
+
+  // Studio's own settings for the project (kept in the data folder, not in the documents).
+  app.put('/api/projects/:slug/settings', async (c) => {
+    const slug = c.req.param('slug');
+    const dir = workspace.dirOf(slug);
+    if (!dir) return fail('Unknown project', 404);
+    const body = (await c.req.json().catch(() => null)) as { namespace?: unknown } | null;
+    if (typeof body?.namespace !== 'string') return fail('Give the namespace as text');
+    const namespace = parseNamespace(body.namespace);
+    // Changing the namespace changes every value that uses the current one, in every document.
+    const project = Project.load({ dir });
+    const current = usedNamespace(project).namespace;
+    let renamed = 0;
+    if (namespace && current && namespace !== current) {
+      try {
+        renamed = renameNamespace(project, dir, current, namespace);
+      } catch (e) {
+        return fail((e as Error).message);
+      }
+      forget(slug);
+    }
+    writeConfig(dir, { namespace });
+    return c.json({ namespace, renamed });
   });
 
   // Every `entryId` and `entryId#address` in the project, for the ref picker.

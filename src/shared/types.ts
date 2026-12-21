@@ -198,6 +198,13 @@ export interface ProjectOverview {
   title: string | null;
   schemaVersion: string | null;
   pack: { version: string; exact: boolean } | null;
+  /**
+   * The namespace of the custom values the documents use (the most used one), else the one defined
+   * in the project settings, else null.
+   */
+  namespace: string | null;
+  /** How many values use `namespace`. */
+  namespaceUses: number;
   documents: Array<{
     path: string;
     format: DocumentFormat;

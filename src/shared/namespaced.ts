@@ -48,15 +48,8 @@ export function normalizeCustom(typed: string, namespace: string, pattern?: stri
   return valid(candidate) ? candidate : null;
 }
 
-/**
- * The namespace new custom values get: the one the project already uses most, so a project stays
- * consistent; otherwise the first of `names` that leaves something usable (the system entry's id,
- * which is in the document and should not change, then the project's own name).
- */
-export function projectNamespace(
-  values: readonly string[],
-  ...names: Array<string | undefined>
-): string {
+/** The namespace most of `values` use (`acme` for `acme.widget`), or null when none is namespaced. */
+export function inferNamespace(values: readonly string[]): string | null {
   const count = new Map<string, number>();
   for (const v of values) {
     if (!isNamespaced(v)) continue;
@@ -64,5 +57,23 @@ export function projectNamespace(
     count.set(ns, (count.get(ns) ?? 0) + 1);
   }
   const [top] = [...count].sort((a, b) => b[1] - a[1]);
-  return top?.[0] ?? names.map((n) => slug(n ?? '')).find(Boolean) ?? 'custom';
+  return top?.[0] ?? null;
+}
+
+/**
+ * The namespace new custom values get: the one the project already uses most, so a project stays
+ * consistent; otherwise the project's own id.
+ */
+export function projectNamespace(values: readonly string[], fallback?: string): string {
+  return inferNamespace(values) ?? (slug(fallback ?? '') || 'custom');
+}
+
+/**
+ * The namespace a person defines for the project, as a prefix the schema accepts: lowercase words
+ * joined by hyphens, with dots between the parts of a deeper namespace. Null when nothing usable
+ * was typed, which means "use the default".
+ */
+export function parseNamespace(typed: string): string | null {
+  const parts = typed.split('.').map(slug).filter(Boolean);
+  return parts.length ? parts.join('.') : null;
 }

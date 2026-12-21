@@ -44,6 +44,62 @@ describe('projects', () => {
     ]);
   });
 
+  describe('namespace', () => {
+    const put = (body: unknown) =>
+      api.request('/api/projects/acme-design/settings', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const overview = async () => (await api.request('/api/projects/acme-design')).json();
+    const file = () => join(ws.dirOf('acme-design') ?? '', 'acme-design.dsds.yaml');
+    const addKinds = (...kinds: string[]) =>
+      writeFileSync(
+        file(),
+        readFileSync(file(), 'utf8') +
+          kinds
+            .map((k, i) => `  - kind: ${k}\n    id: k${i}\n    name: K${i}\n    description: x\n`)
+            .join(''),
+      );
+
+    it('has none until one is defined or used, then keeps the one defined outside the documents', async () => {
+      await createProject();
+      expect((await overview()).namespace).toBeNull();
+      const res = await put({ namespace: 'Acme UI' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ namespace: 'acme-ui', renamed: 0 });
+      expect((await overview()).namespace).toBe('acme-ui');
+      expect(readFileSync(file(), 'utf8')).not.toContain('acme-ui');
+      expect((await put({ namespace: 5 })).status).toBe(400);
+      expect((await api.request('/api/projects/nope/settings', { method: 'PUT' })).status).toBe(
+        404,
+      );
+    });
+
+    it('is inferred from what the documents use, and the system entry id plays no part', async () => {
+      await createProject();
+      addKinds('acme.cards', 'acme.notes', 'other.thing');
+      const o = await overview();
+      expect(o.namespace).toBe('acme');
+      expect(o.namespaceUses).toBe(2);
+    });
+
+    it('renames every value that uses the old namespace, and no other', async () => {
+      await createProject();
+      addKinds('acme.cards', 'acme.notes', 'other.thing');
+      const res = await put({ namespace: 'Northwind' });
+      expect(await res.json()).toEqual({ namespace: 'northwind', renamed: 2 });
+      const text = readFileSync(file(), 'utf8');
+      expect(text).toContain('kind: northwind.cards');
+      expect(text).toContain('kind: northwind.notes');
+      expect(text).toContain('kind: other.thing');
+      expect(text).not.toContain('acme.');
+      const o = await overview();
+      expect(o.namespace).toBe('northwind');
+      expect(o.validation['acme-design.dsds.yaml'].errors).toBe(0);
+    });
+  });
+
   it('404s for an unknown project', async () => {
     expect((await api.request('/api/projects/nope')).status).toBe(404);
   });

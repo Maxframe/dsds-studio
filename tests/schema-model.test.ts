@@ -6,6 +6,7 @@ import {
   defaultValueFor,
   effective,
   kindOptions,
+  namespacedValues,
   nodeOf,
   propertyOf,
   containsChoices,
@@ -228,5 +229,32 @@ describe('fields that accept a namespaced custom value', () => {
       'all',
     )!;
     expect(audience.namespacePattern).toBeUndefined();
+  });
+});
+
+describe('namespacedValues: found by what the schema says, not by field name', () => {
+  const base = (...kinds: string[]) => ({
+    schemaVersion: '0.23.1',
+    name: 'Demo',
+    entries: kinds.map((kind, i) => ({ kind, id: `e${i}`, name: `E${i}`, description: 'x' })),
+  });
+
+  it('finds namespaced entry kinds and skips well-known ones', () => {
+    expect(namespacedValues(bundle, base('system', 'acme.widget', 'component'), true)).toEqual([
+      { pointer: '/entries/1/kind', value: 'acme.widget' },
+    ]);
+  });
+
+  it('reads a document that is one entry', () => {
+    const one = { kind: 'acme.widget', id: 'w', name: 'W', description: 'x' };
+    expect(namespacedValues(bundle, one, false)).toEqual([
+      { pointer: '/kind', value: 'acme.widget' },
+    ]);
+  });
+
+  it('leaves ids and other text that only look namespaced alone', () => {
+    const value = base('component');
+    value.entries[0]!.id = 'acme.button';
+    expect(namespacedValues(bundle, value, true)).toEqual([]);
   });
 });
