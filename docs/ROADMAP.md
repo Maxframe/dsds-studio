@@ -169,7 +169,7 @@ field names (rule 1).
 - [x] Nested groups as cards with depth-alternating backgrounds (white and grey), two-column
       groups, sentence-case labels from the key (`labels.ts`)
 - [x] Notification dot on the validation button while errors exist
-- [ ] Remove the last status item: drop the field instead of leaving `status: []`
+- [x] Removing the last item of a list drops the field instead of leaving `status: []`
 - [ ] Verify in the browser: error dot, Add relation menu, dark mode, third nesting level
 
 ## M4: Import / export / migration

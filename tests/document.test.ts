@@ -94,6 +94,16 @@ entries:
       expect(doc.toValue()).toEqual({ entries: [{ kind: 'component', id: 'a' }] });
     });
 
+    it("removes a list left empty, but not the document's own list of entries", () => {
+      const doc = DsdsDocument.parse(
+        'entries:\n  - kind: component\n    id: a\n    metadata:\n      status:\n        - status: stable\n',
+      );
+      doc.removeAt('/entries/0/metadata/status/0');
+      expect(doc.toValue()).toEqual({ entries: [{ kind: 'component', id: 'a' }] });
+      doc.removeAt('/entries/0');
+      expect(doc.toValue()).toEqual({ entries: [] });
+    });
+
     it('keeps a group that still holds something, and the items of a list', () => {
       const doc = DsdsDocument.parse(text + '      owner: me\n  - {}\n');
       doc.removeAt('/entries/0/metadata/status');

@@ -76,15 +76,17 @@ export class DsdsDocument {
   }
 
   /**
-   * A group left with no fields (`metadata: {}`) is the same as no group: a field is in the file
-   * only while it holds something. Items of a list stay, even when empty.
+   * A group left with no fields (`metadata: {}`) or a list left with no items (`status: []`) is the
+   * same as none: a field is in the file only while it holds something. Items of a list stay, even
+   * when empty, and so do the document's own top-level lists (`entries`).
    */
   private pruneEmptyMaps(removed: (string | number)[]): void {
     for (let depth = removed.length - 1; depth >= 1; depth--) {
       const group = this.ast.getIn(removed.slice(0, depth), true);
       const holder =
         depth === 1 ? this.ast.contents : this.ast.getIn(removed.slice(0, depth - 1), true);
-      if (!isMap(group) || group.items.length > 0 || !isMap(holder)) return;
+      const emptyList = isSeq(group) && depth >= 2;
+      if (!(isMap(group) || emptyList) || group.items.length > 0 || !isMap(holder)) return;
       this.ast.deleteIn(removed.slice(0, depth));
     }
   }
