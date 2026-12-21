@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { ConfirmButton } from '../ConfirmButton';
 import { IconButton } from '../IconButton';
 import { useForm } from './context';
@@ -8,7 +9,7 @@ const hasContent = (v: unknown) =>
     : v !== null && typeof v === 'object' && Object.keys(v).length > 0;
 
 /**
- * Removes an optional field from the document. A plain ✕ for a simple value; a field that holds
+ * Removes an optional field from the document. A plain X for a simple value; a field that holds
  * nested content (a list, a group of fields) asks for confirmation first.
  */
 export function RemoveField({
@@ -42,7 +43,7 @@ export function RemoveField({
       label={name}
       onClick={remove}
     >
-      ✕
+      <X className="text-muted-foreground" />
     </IconButton>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { Button } from '@web/components/ui/button';
 import { cn } from '@web/lib/utils';
 import { IconButton } from './IconButton';
@@ -26,7 +27,7 @@ export function ConfirmButton(props: {
             label={props.label}
             onClick={() => setArmed(true)}
           >
-            ✕
+            <X className="text-muted-foreground" />
           </IconButton>
         ) : (
           <Button

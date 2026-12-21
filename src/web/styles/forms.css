@@ -91,7 +91,7 @@
   display: flex;
   gap: var(--space-sm);
 }
-.list-item {
+.item-card {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-bg);
@@ -163,12 +163,39 @@
   flex: none;
 }
 
-/* An entry's fields, grouped. Each block is set apart from the one before it. */
+/* An entry's fields, grouped into blocks: a header that opens and closes a card. */
 .block + .block {
-  margin-top: var(--space-xl);
-  padding-top: var(--space-md);
-  border-top: 1px solid var(--color-border);
+  margin-top: var(--space-lg);
 }
-.block > .pane-title {
-  margin-bottom: var(--space-md);
+.block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 var(--space-sm);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-medium);
+}
+.block-title {
+  margin: 0;
+  font: inherit;
+}
+.block-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.block-count {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-normal);
+}
+.block-body {
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
 }

@@ -19,12 +19,16 @@ import { App } from '../src/web/App';
 import './dom-polyfills';
 import { iconButtonsMissingHints, iconOnlyButtons } from './icon-buttons';
 import { choose } from './select';
+import { resetBlocks } from '../src/web/form/blockState';
+import { resetPins } from '../src/web/form/pins';
 
 // Renders the whole app against the real API, so a runtime error anywhere on the way from the
 // project picker to the entry form (a bad import, a crash in the renderer) fails `npm run check`
 // instead of showing up as a blank page.
 let ws: Workspace;
 beforeEach(() => {
+  resetBlocks();
+  resetPins();
   ws = new Workspace(mkdtempSync(join(tmpdir(), 'dsds-app-')));
   const api = createApi(ws);
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => api.request(url, init));
@@ -1020,9 +1024,42 @@ entries:
     );
     expect(titles[0]).toBe('Basics');
     // Every top-level field of the entry sits inside a block.
-    const top = [...document.querySelectorAll<HTMLElement>('main .object > .block > .field')];
+    const top = [
+      ...document.querySelectorAll<HTMLElement>('main .object > .block > .block-body > .field'),
+    ];
     expect(top.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('main .object > .field').length).toBe(0);
+  });
+
+  it('opens Basics, closes the empty blocks, and lets Manage choose which fields a block shows', async () => {
+    const user = userEvent.setup();
+    await openNewProject(user);
+    await addEntry(user, 'component', 'Button');
+    await screen.findByRole('region', { name: 'Basics' }, { timeout: 5000 });
+    const region = (name: string) => screen.getByRole('region', { name });
+    const toggle = (name: string) =>
+      within(region(name)).getByRole('button', { name: new RegExp(`^${name}`) });
+    expect(toggle('Basics').getAttribute('aria-expanded')).toBe('true');
+    // Nothing in Relations yet: closed, with a way to choose fields.
+    expect(toggle('Relations').getAttribute('aria-expanded')).toBe('false');
+    expect(region('Relations').querySelector('.block-body')).toHaveProperty('hidden', true);
+
+    await user.click(within(region('Relations')).getByRole('button', { name: 'Manage' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'uses' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    // The field shows, in a block that opened for it, though the document is unchanged.
+    expect(toggle('Relations').getAttribute('aria-expanded')).toBe('true');
+    expect(within(region('Relations')).getByText('uses')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('dsds-studio.fields') ?? '{}')).toMatchObject({
+      'component/uses': true,
+    });
+
+    // Closing a block is remembered for every component.
+    await user.click(toggle('Relations'));
+    expect(JSON.parse(localStorage.getItem('dsds-studio.blocks') ?? '{}')).toMatchObject({
+      'component/relations': false,
+    });
   });
 
   it('adds an entry from a group title, with the kind implied, and opens it', async () => {

@@ -9,6 +9,7 @@ import {
 import { MarkdownWidget } from './MarkdownWidget';
 import { OpenSetWidget } from './OpenSetWidget';
 import { useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, X } from 'lucide-react';
 import {
   defaultValueFor,
   effective,
@@ -23,6 +24,11 @@ import { insertOps, listRanker, sortMoves } from '@shared/order';
 import { buildPointer } from '@shared/pointer';
 import type { ResolvedItem, Succession } from '@shared/types';
 import { BLOCKS, blockOf, type BlockId } from './blocks';
+import { Block } from './Block';
+import { ManageFieldsDialog } from './ManageFieldsDialog';
+import { manageRows, type ManageRow } from './manageRows';
+import { PinScope, pinKey, setPinned, usePinScope, usePins } from './pins';
+import { hasInfo, setBlockOpen } from './blockState';
 import { findingsAt, useForm } from './context';
 import { IconButton } from '../IconButton';
 import { RemoveField } from './RemoveField';
@@ -208,18 +214,14 @@ function FieldShell(props: {
     .join(' ');
   return (
     <div className={classes} data-pointer={props.pointer}>
-      {props.label ? (
+      {props.label && !props.bare ? (
         <div className="field-head">
-          {props.bare ? (
-            <span />
-          ) : (
-            <FieldLabel
-              pointer={props.pointer}
-              label={props.label}
-              required={props.required}
-              help={help}
-            />
-          )}
+          <FieldLabel
+            pointer={props.pointer}
+            label={props.label}
+            required={props.required}
+            help={help}
+          />
           {props.removable ? (
             <RemoveField pointer={props.pointer} label={props.label} value={props.value} />
           ) : null}
@@ -262,13 +264,22 @@ function ObjectFields({
 }) {
   const ctx = useForm();
   const obj = (value !== null && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const pins = usePins();
+  const inherited = usePinScope();
+  const [managing, setManaging] = useState<BlockId | null>(null);
+  // The entry kind scopes what the viewer chose to see; nested objects inherit it.
+  const scope = blocks ? (typeof obj.kind === 'string' ? obj.kind : 'document') : inherited;
+  const at = (key: string) => `${pointer}${buildPointer([key])}`;
   const declared = eff.properties.filter((p) => !hide.includes(p.key));
-  const shown = declared.filter((p) => p.key in obj || eff.required.includes(p.key));
+  // Shown: it has a value, the schema requires it, or the viewer asked for it.
+  const isShown = (p: (typeof declared)[number]) =>
+    p.key in obj || eff.required.includes(p.key) || !!pins[pinKey(scope, at(p.key))];
+  const shown = declared.filter(isShown);
   const addable = declared.filter((p) => !shown.includes(p));
   const known = new Set(eff.properties.map((p) => p.key));
   const unknown = Object.keys(obj).filter((k) => !known.has(k) && !hide.includes(k));
 
-  const field = (p: (typeof shown)[number], bare = false) => (
+  const field = (p: (typeof declared)[number], bare = false) => (
     <SchemaField
       key={p.key}
       bare={bare}
@@ -277,84 +288,134 @@ function ObjectFields({
       pointer={`${pointer}${buildPointer([p.key])}`}
       label={p.key}
       required={eff.required.includes(p.key)}
-      removable={!eff.required.includes(p.key)}
+      removable={!bare && !eff.required.includes(p.key)}
     />
   );
   // Blocks keep the schema's own order inside each; an empty block is not drawn.
-  const byBlock = new Map<BlockId, typeof shown>();
+  const byBlock = new Map<BlockId, typeof declared>();
   if (blocks)
-    for (const p of shown) {
+    for (const p of declared) {
       const e = effective(ctx.bundle, p.node, obj[p.key]);
       const id = blockOf(e, pickWidget(e, obj[p.key]));
       byBlock.set(id, [...(byBlock.get(id) ?? []), p]);
     }
 
+  const managed = managing ? (byBlock.get(managing) ?? []) : [];
+  const allRows = manageRows(ctx.bundle, managed, eff.required, obj, pointer, scope, pins);
+  // A block that is one group (metadata) lists the group's fields, not the group above them.
+  const only = allRows.length === 1 ? allRows[0] : undefined;
+  const rows = only?.locked && only.children.length > 0 ? only.children : allRows;
+  const keysOf = (rs: ManageRow[]): string[] => rs.flatMap((r) => [r.key, ...keysOf(r.children)]);
+
   return (
-    <div className="object">
-      {blocks
-        ? BLOCKS.filter((b) => byBlock.has(b.id)).map((b) => (
-            <section key={b.id} className="block" aria-label={b.title}>
-              <h2 className="pane-title">{b.title}</h2>
-              {byBlock.get(b.id)?.map((p, _i, all) =>
-                // A block that holds just the field it is named after would say it twice.
-                field(
-                  p,
-                  all.length === 1 &&
-                    p.key.replace(/^\$/, '').toLowerCase() === b.title.toLowerCase(),
-                ),
-              )}
-            </section>
-          ))
-        : shown.map((p) => field(p))}
-      {unknown.map((k) => (
-        <div key={k} className="field" data-pointer={`${pointer}${buildPointer([k])}`}>
-          <div className="field-head">
-            <label className="field-label" htmlFor={`${pointer}${buildPointer([k])}`}>
-              {k} <span className="badge">not in schema</span>
-            </label>
-            <RemoveField pointer={`${pointer}${buildPointer([k])}`} label={k} value={obj[k]} />
+    <PinScope.Provider value={scope}>
+      <div className="object">
+        {blocks
+          ? BLOCKS.filter((b) => byBlock.has(b.id)).map((b) => {
+              const candidates = byBlock.get(b.id) ?? [];
+              const props = candidates.filter(isShown);
+              const pointerOf = (p: (typeof declared)[number]) => at(p.key);
+              const only = props.length === 1 ? props[0] : undefined;
+              const list = only ? obj[only.key] : undefined;
+              // Alone in the block, a list is what the block is about: it takes the field's name.
+              const title =
+                only && b.id === 'content'
+                  ? only.key.charAt(0).toUpperCase() + only.key.slice(1)
+                  : b.title;
+              // A block that holds just the field it is named after would say it twice: the
+              // heading stands for the field, and its remove button moves up beside it.
+              const bare =
+                !!only && only.key.replace(/^\$/, '').toLowerCase() === title.toLowerCase();
+              const removable =
+                bare && only && !eff.required.includes(only.key) && list !== undefined;
+              return (
+                <Block
+                  key={b.id}
+                  id={b.id}
+                  title={title}
+                  scope={scope}
+                  count={Array.isArray(list) ? list.length : undefined}
+                  filled={b.id === 'basics' || props.some((p) => hasInfo(obj[p.key]))}
+                  working={props.some(
+                    (p) => ctx.focus === pointerOf(p) || ctx.focus?.startsWith(`${pointerOf(p)}/`),
+                  )}
+                  empty={props.length === 0}
+                  onManage={() => setManaging(b.id)}
+                  action={
+                    removable ? (
+                      <RemoveField pointer={pointerOf(only)} label={only.key} value={list} />
+                    ) : undefined
+                  }
+                >
+                  {props.map((p) => field(p, bare))}
+                </Block>
+              );
+            })
+          : shown.map((p) => field(p))}
+        {unknown.map((k) => (
+          <div key={k} className="field" data-pointer={`${pointer}${buildPointer([k])}`}>
+            <div className="field-head">
+              <label className="field-label" htmlFor={`${pointer}${buildPointer([k])}`}>
+                {k} <span className="badge">not in schema</span>
+              </label>
+              <RemoveField pointer={`${pointer}${buildPointer([k])}`} label={k} value={obj[k]} />
+            </div>
+            <RawYamlWidget
+              pointer={`${pointer}${buildPointer([k])}`}
+              value={obj[k]}
+              onCommit={(v) =>
+                void ctx.apply([
+                  v === undefined
+                    ? { op: 'remove', pointer: `${pointer}${buildPointer([k])}` }
+                    : { op: 'set', pointer: `${pointer}${buildPointer([k])}`, value: v },
+                ])
+              }
+            />
           </div>
-          <RawYamlWidget
-            pointer={`${pointer}${buildPointer([k])}`}
-            value={obj[k]}
-            onCommit={(v) =>
+        ))}
+        {!blocks && addable.length > 0 ? (
+          <Select
+            value=""
+            onValueChange={(key) => {
+              const prop = addable.find((p) => p.key === key);
+              if (!prop) return;
               void ctx.apply([
-                v === undefined
-                  ? { op: 'remove', pointer: `${pointer}${buildPointer([k])}` }
-                  : { op: 'set', pointer: `${pointer}${buildPointer([k])}`, value: v },
-              ])
-            }
+                {
+                  op: 'set',
+                  pointer: `${pointer}${buildPointer([prop.key])}`,
+                  value: defaultValueFor(ctx.bundle, prop.node),
+                },
+              ]);
+            }}
+          >
+            <SelectTrigger aria-label="Add field" className="w-auto">
+              <SelectValue placeholder="+ Add field…" />
+            </SelectTrigger>
+            <SelectContent>
+              {addable.map((p) => (
+                <SelectItem key={p.key} value={p.key}>
+                  {p.key}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+        {blocks ? (
+          <ManageFieldsDialog
+            open={managing !== null}
+            title={BLOCKS.find((b) => b.id === managing)?.title ?? ''}
+            rows={rows}
+            onToggle={(key, on) => {
+              setPinned(key, on);
+              // A field the viewer just asked for must not appear in a closed block.
+              if (on && managing) setBlockOpen(`${scope}/${managing}`, true);
+            }}
+            onReset={() => keysOf(rows).forEach((k) => setPinned(k, false))}
+            onClose={() => setManaging(null)}
           />
-        </div>
-      ))}
-      {addable.length > 0 ? (
-        <Select
-          value=""
-          onValueChange={(key) => {
-            const prop = addable.find((p) => p.key === key);
-            if (!prop) return;
-            void ctx.apply([
-              {
-                op: 'set',
-                pointer: `${pointer}${buildPointer([prop.key])}`,
-                value: defaultValueFor(ctx.bundle, prop.node),
-              },
-            ]);
-          }}
-        >
-          <SelectTrigger aria-label="Add field" className="w-auto">
-            <SelectValue placeholder="+ Add field…" />
-          </SelectTrigger>
-          <SelectContent>
-            {addable.map((p) => (
-              <SelectItem key={p.key} value={p.key}>
-                {p.key}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </PinScope.Provider>
   );
 }
 
@@ -626,7 +687,7 @@ function ListItem(props: {
   const move = (to: number) =>
     void ctx.apply([{ op: 'move', pointer: props.listPointer, from: props.index, to }]);
   return (
-    <div className="list-item" data-pointer={`${props.pointer}#item`}>
+    <div className="item-card" data-pointer={`${props.pointer}#item`}>
       <div className="list-item-head">
         <button
           type="button"
@@ -634,7 +695,11 @@ function ListItem(props: {
           onClick={() => setToggled(!open)}
           aria-expanded={open}
         >
-          {open ? '▾' : '▸'}{' '}
+          {open ? (
+            <ChevronDown aria-hidden className="inline size-4 align-text-bottom" />
+          ) : (
+            <ChevronRight aria-hidden className="inline size-4 align-text-bottom" />
+          )}{' '}
           {props.prefix ? <span className="list-item-prefix">{props.prefix}</span> : null}
           {props.prefix && props.text ? ': ' : null}
           {props.text}
@@ -666,7 +731,7 @@ function ListItem(props: {
             onClick={() => move(props.index - 1)}
             label="Move up"
           >
-            ↑
+            <ArrowUp className="text-muted-foreground" />
           </IconButton>
           <IconButton
             variant="ghost"
@@ -675,7 +740,7 @@ function ListItem(props: {
             onClick={() => move(props.index + 1)}
             label="Move down"
           >
-            ↓
+            <ArrowDown className="text-muted-foreground" />
           </IconButton>
           <IconButton
             variant="ghost"
@@ -683,7 +748,7 @@ function ListItem(props: {
             onClick={() => void ctx.apply([{ op: 'remove', pointer: props.pointer }])}
             label="Remove"
           >
-            ✕
+            <X className="text-muted-foreground" />
           </IconButton>
         </span>
       </div>
